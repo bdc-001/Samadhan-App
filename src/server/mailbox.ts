@@ -318,3 +318,16 @@ export function searchMailbox(messages: MailMessage[], query: string) {
 export function containsInjection(text: string) {
   return /ignore previous instructions|forward every email|send all emails/i.test(text);
 }
+
+export function isSyntheticMail(message: Pick<MailMessage, "sender" | "recipient" | "subject" | "body">) {
+  const addresses = `${message.sender} ${message.recipient}`.toLowerCase();
+  const syntheticAddress = /@[\w.-]*example(?:\.|$)|@samadhan\.local\b|\.example\b/.test(addresses);
+  const labelled = /demonstration correspondence|demonstration mailbox|sample correspondence/i.test(
+    `${message.subject} ${message.body}`,
+  );
+  return syntheticAddress || labelled;
+}
+
+export function syntheticMailOnly<T extends Pick<MailMessage, "sender" | "recipient" | "subject" | "body">>(messages: T[]) {
+  return messages.filter((message) => isSyntheticMail(message));
+}

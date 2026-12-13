@@ -38,12 +38,11 @@ Local data is stored in `.pglite/` when `DATABASE_URL` is unset.
 
 ## Credentials
 
-The demonstration mailbox works without external credentials.
+This release uses the demonstration mailbox and sample correspondence only. Gmail and OpenAI stay disconnected. Connect Gmail does not start a live mailbox import, and case details are not sent to a model.
 
-- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` enable Connect Gmail. The OAuth redirect path is `/api/gmail/callback`.
-- `OPENAI_API_KEY` enables model-assisted drafting. Without it, Samadhan uses deterministic drafts.
+Outreach is recorded for `demo-merchant@samadhan.local` after the consumer approves it. It is not sent to a real merchant.
 
-When those values are absent, the app continues with the demonstration mailbox and deterministic extraction.
+If token encryption is needed later, `TOKEN_ENCRYPTION_KEY` must come from the environment. The key is not stored in the database.
 
 ## Checks
 

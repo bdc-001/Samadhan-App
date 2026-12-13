@@ -47,13 +47,9 @@ export function ConnectionsPage() {
             >
               {busy ? "Searching relevant emails" : "Use demonstration mailbox"}
             </Button>
-            {state.gmailConfigured ? (
-              <a href="/api/gmail/start">Connect Gmail</a>
-            ) : (
-              <Button type="button" variant="secondary" disabled>
-                Connect Gmail
-              </Button>
-            )}
+            <Button type="button" variant="secondary" disabled>
+              Connect Gmail
+            </Button>
             <Button
               type="button"
               variant="secondary"
@@ -63,11 +59,9 @@ export function ConnectionsPage() {
               Disconnect
             </Button>
           </div>
-          {!state.gmailConfigured ? (
-            <p className="type-caption" style={{ color: "var(--muted)" }}>
-              Gmail connection becomes available when Google client credentials are configured.
-            </p>
-          ) : null}
+          <p className="type-caption" style={{ color: "var(--muted)" }}>
+            Gmail stays disconnected in this release. Recovery uses the demonstration mailbox and sample correspondence.
+          </p>
         </section>
         {state.connection?.provider === "demo" ? (
           <section className="sam-card sam-stack">

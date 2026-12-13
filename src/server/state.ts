@@ -52,8 +52,8 @@ export async function loadState(user: ViewerUser) {
       outreachStopped: Number(fresh.outreach_stopped) === 1,
     },
     connection: connected,
-    gmailConfigured: Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()),
-    modelConfigured: Boolean(process.env.OPENAI_API_KEY?.trim()),
+    gmailConfigured: false,
+    modelConfigured: false,
     cases: cases.map(normalizeCase),
     requests: requests.map((item) => ({
       ...item,

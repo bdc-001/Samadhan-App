@@ -1,20 +1,19 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { newId, nowIso, sql } from "@/lib/db";
-import { seedQueries, type MailMessage } from "@/server/mailbox";
+import { seedQueries, syntheticMailOnly, type MailMessage } from "@/server/mailbox";
+import { LIVE_MAILBOX_ENABLED } from "@/server/release";
 import type { ViewerUser } from "@/server/viewer";
 
-async function tokenKey() {
-  const rows = await sql<{ value: string }>("select value from app_secrets where name = $1", ["token_key"]);
-  if (rows[0]) return Buffer.from(rows[0].value, "hex");
-  const value = randomBytes(32).toString("hex");
-  await sql("insert into app_secrets (name, value) values ($1, $2) on conflict (name) do nothing", ["token_key", value]);
-  const again = await sql<{ value: string }>("select value from app_secrets where name = $1", ["token_key"]);
-  return Buffer.from(again[0]?.value ?? value, "hex");
+function tokenKey() {
+  const raw = process.env.TOKEN_ENCRYPTION_KEY?.trim() ?? "";
+  if (!raw) throw new Error("Token encryption key is not configured.");
+  if (/^[0-9a-f]{64}$/i.test(raw)) return Buffer.from(raw, "hex");
+  return createHash("sha256").update(raw).digest();
 }
 
 export async function encryptSecret(plain: string) {
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", await tokenKey(), iv);
+  const cipher = createCipheriv("aes-256-gcm", tokenKey(), iv);
   const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
   return Buffer.concat([iv, tag, encrypted]).toString("base64");
@@ -25,19 +24,22 @@ export async function decryptSecret(payload: string) {
   const iv = buffer.subarray(0, 12);
   const tag = buffer.subarray(12, 28);
   const data = buffer.subarray(28);
-  const decipher = createDecipheriv("aes-256-gcm", await tokenKey(), iv);
+  const decipher = createDecipheriv("aes-256-gcm", tokenKey(), iv);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
 }
 
 export function gmailConfigured() {
+  if (!LIVE_MAILBOX_ENABLED) return false;
   return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim());
 }
 
-export function authorizationUrl(redirectUri: string, state: string, send = false) {
-  const scopes = send
-    ? ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"]
-    : ["https://www.googleapis.com/auth/gmail.readonly"];
+export function gmailScopes() {
+  return ["https://www.googleapis.com/auth/gmail.readonly"];
+}
+
+export function authorizationUrl(redirectUri: string, state: string) {
+  const scopes = gmailScopes();
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID ?? "",
     redirect_uri: redirectUri,
@@ -92,7 +94,36 @@ export async function searchGmail(accessToken: string, query: string) {
   }
 }
 
+export async function createOAuthState(userId: string) {
+  const state = randomBytes(32).toString("hex");
+  const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  await sql("insert into oauth_states (state, user_id, expires_at, used, created_at) values ($1,$2,$3,0,$4)", [
+    state,
+    userId,
+    expires,
+    nowIso(),
+  ]);
+  return state;
+}
+
+export async function consumeOAuthState(userId: string, state: string | null) {
+  if (!state || state === userId || !/^[0-9a-f]{64}$/.test(state)) return false;
+  const rows = await sql<{ user_id: string; expires_at: string; used: number }>(
+    "select user_id, expires_at, used from oauth_states where state = $1",
+    [state],
+  );
+  const row = rows[0];
+  if (!row || row.user_id !== userId || Number(row.used) === 1 || row.expires_at < nowIso()) return false;
+  const updated = await sql<{ state: string }>(
+    "update oauth_states set used = 1 where state = $1 and user_id = $2 and used = 0 returning state",
+    [state, userId],
+  );
+  return updated.length === 1;
+}
+
 export async function storeGmailConnection(user: ViewerUser, tokens: { access_token: string; refresh_token?: string; scope?: string }) {
+  if (!LIVE_MAILBOX_ENABLED) throw new Error("Gmail stays disconnected in this release.");
+  if (tokens.scope?.includes("gmail.send")) throw new Error("Gmail send access is not requested.");
   await sql("delete from connections where user_id = $1", [user.id]);
   await sql(
     `insert into connections (id, user_id, provider, status, scopes, credentials, account_label, created_at)
@@ -153,6 +184,7 @@ async function gmailJson(accessToken: string, url: string) {
 }
 
 export async function fetchGmailMailbox(accessToken: string): Promise<MailMessage[]> {
+  if (!LIVE_MAILBOX_ENABLED) throw new Error("Gmail stays disconnected in this release.");
   const ids = new Map<string, string>();
   for (const seed of seedQueries) {
     try {
@@ -176,12 +208,13 @@ export async function fetchGmailMailbox(accessToken: string): Promise<MailMessag
     const mapped = full ? mapGmailMessage(full) : null;
     if (mapped) messages.push(mapped);
   }
-  return messages;
+  return syntheticMailOnly(messages);
 }
 
 export async function importGmailMessages(user: ViewerUser, messages: MailMessage[]) {
+  const accepted = syntheticMailOnly(messages);
   await sql("delete from mailbox_messages where user_id = $1", [user.id]);
-  for (const message of messages) {
+  for (const message of accepted) {
     await sql(
       `insert into mailbox_messages (id, user_id, message_id, thread_id, folder, sender, recipient, subject, body, sent_at)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,

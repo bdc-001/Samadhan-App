@@ -52,15 +52,9 @@ export function OverviewPage() {
             <p className="type-body-md" style={{ color: "var(--muted)" }}>
               Discovery looks through the previous 12 months for refunds, cancellations, duplicate debits, and unresolved complaints.
             </p>
-            {state?.gmailConfigured ? (
-              <p>
-                <a href="/api/gmail/start">Connect Gmail</a>
-              </p>
-            ) : (
-              <Alert tone="info" title="Gmail credentials are not configured">
-                Use the demonstration mailbox to walk through a complete recovery. Sample correspondence is labelled as demonstration data.
-              </Alert>
-            )}
+            <Alert tone="info" title="Demonstration mailbox">
+              Use the demonstration mailbox to walk through a complete recovery. Sample correspondence is labelled as demonstration data. Gmail stays disconnected in this release.
+            </Alert>
             {actionError ? (
               <div style={{ marginTop: 12 }}>
                 <Alert tone="danger" title="Could not connect">
@@ -90,9 +84,6 @@ export function OverviewPage() {
               >
                 {busy ? stage || "Connecting mailbox..." : "Use demonstration mailbox"}
               </Button>
-              {state?.gmailConfigured ? (
-                <a href="/api/gmail/start">Connect Gmail</a>
-              ) : null}
             </div>
             <p className="type-caption" style={{ color: "var(--muted)", marginTop: 16 }}>
               Samadhan is an independent platform. It is not a government organisation.
