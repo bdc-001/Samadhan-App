@@ -41,6 +41,12 @@ npx next dev -H 127.0.0.1 -p 43147
 
 Local data is stored in `.pglite/` when `DATABASE_URL` is unset.
 
+## Production
+
+Run the production build with `npm run build` and `npm start`. The published app uses its own Postgres database. A signed-out visitor sees a sign-in screen and cannot open the ledger. Sample claims appear only after someone who is signed in chooses the demonstration mailbox.
+
+This release is ready to run privately. Gmail, OpenAI, live Outlook, live WhatsApp, portal filing, and card payments stay off. Do not point it at a real inbox until the deployment is private and a separate test mailbox exists.
+
 ## Credentials
 
 This release uses the demonstration mailbox, demonstration Outlook, and demonstration WhatsApp. Gmail and OpenAI stay disconnected. Connect Gmail does not start a live mailbox import, and case details are not sent to a model. No email, WhatsApp message, or portal filing leaves Samadhan.

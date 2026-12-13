@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
+import { SignedOut } from "@/components/layout/signed-out";
 import { Alert } from "@/components/ui/alert";
 import { PageSkeleton } from "@/components/ui/skeleton";
 
@@ -10,14 +11,20 @@ type Result = { checks: { name: string; metric: string; pass: boolean }[]; passe
 export function EvaluationPage() {
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
   useEffect(() => {
     void fetch("/api/evaluation")
       .then(async (response) => {
+        if (response.status === 401) {
+          setSignedOut(true);
+          return;
+        }
         if (!response.ok) throw new Error("Evaluation could not be loaded.");
         setResult((await response.json()) as Result);
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Evaluation failed."));
   }, []);
+  if (signedOut) return <SignedOut />;
   return (
     <AppShell>
       <div className="sam-sections">

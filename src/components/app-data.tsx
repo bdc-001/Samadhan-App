@@ -84,46 +84,46 @@ export type AppState = {
   ledger: { potential: number; recovered: number; active: number; recoveredCount: number; needsInput: number };
 };
 
+async function readState(response: Response) {
+  if (response.status === 401) return { state: null, signedOut: true, error: "" };
+  if (!response.ok) return { state: null, signedOut: false, error: "Samadhan could not load your cases." };
+  return { state: (await response.json()) as AppState, signedOut: false, error: "" };
+}
+
 export function useAppState() {
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const refresh = useCallback(async () => {
-    const response = await fetch("/api/state");
-    if (!response.ok) {
-      setError("Samadhan could not load your cases.");
-      setLoading(false);
-      return;
-    }
-    setError("");
-    setState((await response.json()) as AppState);
+  const apply = useCallback((result: { state: AppState | null; signedOut: boolean; error: string }) => {
+    setState(result.state);
+    setSignedOut(result.signedOut);
+    setError(result.error);
     setLoading(false);
   }, []);
+
+  const refresh = useCallback(async () => {
+    apply(await readState(await fetch("/api/state")));
+  }, [apply]);
 
   useEffect(() => {
     let active = true;
     fetch("/api/state")
-      .then(async (response) => {
-        if (!response.ok) throw new Error("load");
-        return (await response.json()) as AppState;
-      })
-      .then((payload) => {
-        if (!active) return;
-        setState(payload);
-        setLoading(false);
+      .then((response) => readState(response))
+      .then((result) => {
+        if (active) apply(result);
       })
       .catch(() => {
         if (!active) return;
-        setError("Samadhan could not load your cases.");
-        setLoading(false);
+        apply({ state: null, signedOut: false, error: "Samadhan could not load your cases." });
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [apply]);
 
-  return { state, error, loading, refresh, setState };
+  return { state, error, signedOut, loading, refresh, setState };
 }
 
 export async function postJson(url: string, body?: unknown) {
@@ -133,6 +133,9 @@ export async function postJson(url: string, body?: unknown) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const payload = await response.json().catch(() => ({}));
+  if (response.status === 401 || payload.error === "unauthorized") {
+    throw new Error("Sign in to open your recovery ledger.");
+  }
   if (!response.ok) throw new Error(payload.error ?? "The request could not be completed.");
   return payload;
 }

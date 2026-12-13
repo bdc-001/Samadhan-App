@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
+import { SignedOut } from "@/components/layout/signed-out";
 import { postJson } from "@/components/app-data";
 import { CaseJournal } from "@/components/samadhan/case-journal";
 import { EvidencePreview } from "@/components/samadhan/evidence-preview";
@@ -55,12 +56,17 @@ type Detail = {
 export function CaseDetailPage({ caseId }: { caseId: string }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
   const [tab, setTab] = useState<"journal" | "evidence" | "outreach">("journal");
   const [authorised, setAuthorised] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     const response = await fetch(`/api/cases/${caseId}`);
+    if (response.status === 401) {
+      setSignedOut(true);
+      return;
+    }
     if (!response.ok) {
       setError("This case could not be loaded.");
       return;
@@ -72,11 +78,15 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
     let active = true;
     fetch(`/api/cases/${caseId}`)
       .then(async (response) => {
+        if (response.status === 401) {
+          setSignedOut(true);
+          return null;
+        }
         if (!response.ok) throw new Error("load");
         return (await response.json()) as Detail;
       })
       .then((payload) => {
-        if (active) setDetail(payload);
+        if (active && payload) setDetail(payload);
       })
       .catch(() => {
         if (active) setError("This case could not be loaded.");
@@ -85,6 +95,8 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
       active = false;
     };
   }, [caseId]);
+
+  if (signedOut) return <SignedOut />;
 
   if (!detail && !error) {
     return (
@@ -326,7 +338,7 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
           {current.status === "awaiting_response" ? (
             <>
               <Button type="button" variant="secondary" onClick={() => void postJson(`/api/cases/${caseId}/simulate`, { kind: "approved" }).then((payload) => setDetail(payload as Detail))}>
-                Simulate merchant approval
+                Record a demonstration approval
               </Button>
               <Button type="button" variant="secondary" onClick={() => void postJson(`/api/cases/${caseId}/simulate`, { kind: "rejected" }).then((payload) => setDetail(payload as Detail))}>
                 Record a rejection

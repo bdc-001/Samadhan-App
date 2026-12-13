@@ -12,11 +12,12 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { SamadhanLogo } from "@/components/brand/logo";
+import { SignedOut } from "@/components/layout/signed-out";
 import { t } from "@/lib/copy";
 import { formatWhen } from "@/components/ui/money";
 
 export function OverviewPage() {
-  const { state, error, loading, refresh, setState } = useAppState();
+  const { state, error, signedOut, loading, refresh, setState } = useAppState();
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState("");
   const [actionError, setActionError] = useState("");
@@ -28,6 +29,8 @@ export function OverviewPage() {
       </div>
     );
   }
+
+  if (signedOut) return <SignedOut />;
 
   if (!state?.connection) {
     return (
@@ -104,7 +107,7 @@ export function OverviewPage() {
             {t(state.user.language, "overview")}
           </h1>
           <p className="type-body-md" style={{ color: "var(--muted)" }}>
-            {state.connection.provider === "demo" ? "Demonstration mailbox connected" : "Monitoring connected Gmail"}
+            {state.connection.provider.startsWith("demo") ? t(state.user.language, "sampleTitle") : "Mailbox connected"}
           </p>
         </div>
         {error ? (
@@ -122,7 +125,7 @@ export function OverviewPage() {
           recovered={state.ledger.recovered}
           active={state.ledger.active}
           recoveredCount={state.ledger.recoveredCount}
-          monitoring={state.connection.provider === "demo" ? "Demonstration mailbox" : "Monitoring connected Gmail"}
+          monitoring={state.connection.provider.startsWith("demo") ? t(state.user.language, "sampleTitle") : "Mailbox connected"}
           language={state.user.language}
         />
         {state.connection.provider === "demo" ? (
@@ -182,6 +185,11 @@ export function OverviewPage() {
           <EmptyState title="You're all caught up" description="No active claims right now." action={<Link href="/discover">Discover claims</Link>} />
         ) : (
           <section>
+            {state.connection.provider.startsWith("demo") ? (
+              <Alert tone="info" title={t(state.user.language, "sampleTitle")}>
+                {t(state.user.language, "sampleBody")}
+              </Alert>
+            ) : null}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <h2 className="type-h2" style={{ margin: 0 }}>
                 {t(state.user.language, "yourClaims")}

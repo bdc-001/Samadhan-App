@@ -52,6 +52,11 @@ test("later mail updates an open case without recording recovery", async () => {
   );
   assert.equal(amazon[0]?.status, "refund_initiated");
   assert.equal(Number(amazon[0]?.confirmed_recovery ?? 0), 0);
+  const question = await sql<{ question: string }>(
+    "select question from human_requests where case_id = $1 and status = 'open' and request_type = 'confirmation'",
+    [before[0].id],
+  );
+  assert.match(question[0]?.question ?? "", /processed/);
 
   const recoveries = await sql<{ n: string }>("select count(*)::text as n from recoveries where case_id = $1", [before[0].id]);
   assert.equal(Number(recoveries[0]?.n ?? 0), 0);

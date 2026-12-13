@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
+import { SignedOut } from "@/components/layout/signed-out";
 import { postJson, useAppState } from "@/components/app-data";
 import { Button } from "@/components/ui/button";
 import { TextArea } from "@/components/ui/field";
@@ -17,13 +18,14 @@ type SpeechHandle = {
 };
 
 export function AssistantPage() {
-  const { state, loading } = useAppState();
+  const { state, signedOut, loading } = useAppState();
   const [message, setMessage] = useState("");
   const [thread, setThread] = useState<{ role: "user" | "agent"; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [speechNote, setSpeechNote] = useState("");
-  if (loading || !state) return <div className="sam-page"><PageSkeleton label="Opening your recovery representative" /></div>;
+  if (loading) return <div className="sam-page"><PageSkeleton label="Opening your recovery representative" /></div>;
+  if (signedOut || !state) return <SignedOut />;
   return (
     <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>
       <div style={{ maxWidth: "var(--reading-max)" }} className="sam-sections">

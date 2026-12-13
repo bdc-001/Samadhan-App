@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
+import { SignedOut } from "@/components/layout/signed-out";
 import { postJson, useAppState } from "@/components/app-data";
 import { ClaimTable } from "@/components/samadhan/claim-row";
 import { Alert } from "@/components/ui/alert";
@@ -12,7 +13,7 @@ import { TextInput } from "@/components/ui/field";
 import { t } from "@/lib/copy";
 
 export function DiscoverPage() {
-  const { state, loading, setState } = useAppState();
+  const { state, signedOut, loading, setState } = useAppState();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [busy, setBusy] = useState(false);
@@ -31,7 +32,8 @@ export function DiscoverPage() {
     });
   }, [state, query, filter]);
 
-  if (loading || !state) return <div className="sam-page"><PageSkeleton label="Searching relevant emails" /></div>;
+  if (loading) return <div className="sam-page"><PageSkeleton label="Searching relevant emails" /></div>;
+  if (signedOut || !state) return <SignedOut />;
 
   return (
     <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>

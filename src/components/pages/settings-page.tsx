@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
+import { SignedOut } from "@/components/layout/signed-out";
 import { postJson, useAppState } from "@/components/app-data";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,12 +13,13 @@ import { Switch } from "@/components/ui/switch";
 import { t } from "@/lib/copy";
 
 export function SettingsPage() {
-  const { state, loading, setState } = useAppState();
+  const { state, signedOut, loading, setState } = useAppState();
   const [saved, setSaved] = useState("");
   const [person, setPerson] = useState("");
   const [householdError, setHouseholdError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  if (loading || !state) return <div className="sam-page"><PageSkeleton label="Loading settings" /></div>;
+  if (loading) return <div className="sam-page"><PageSkeleton label="Loading settings" /></div>;
+  if (signedOut || !state) return <SignedOut />;
 
   async function save(body: Record<string, unknown>) {
     setState(await postJson("/api/settings", body));

@@ -78,6 +78,10 @@ const en = {
   shareHousehold: "Share with household",
   inAppNotices: "In-app notices",
   markRead: "Mark notices read",
+  sampleTitle: "Sample claims",
+  sampleBody: "These rows come from the demonstration mailbox. They are not live refunds, and no message has been sent to these organisations.",
+  signedOutTitle: "Sign in to open your ledger",
+  signedOutBody: "A signed-out visitor cannot see cases or connect a mailbox. After you are signed in, use the demonstration mailbox. Gmail stays disconnected.",
 };
 
 const hi: Record<keyof typeof en, string> = {
@@ -160,6 +164,10 @@ const hi: Record<keyof typeof en, string> = {
   shareHousehold: "घर के साथ साझा करें",
   inAppNotices: "ऐप सूचनाएँ",
   markRead: "सूचनाएँ पढ़ी हुई चिह्नित करें",
+  sampleTitle: "नमूना दावे",
+  sampleBody: "ये पंक्तियाँ प्रदर्शन मेलबॉक्स से हैं। ये जीवित रिफंड नहीं हैं, और इन संस्थाओं को कोई संदेश नहीं भेजा गया है।",
+  signedOutTitle: "खाता खोलने के लिए साइन इन करें",
+  signedOutBody: "साइन-आउट आगंतुक मामले नहीं देख सकता और मेलबॉक्स नहीं जोड़ सकता। साइन इन के बाद प्रदर्शन मेलबॉक्स का उपयोग करें। जीमेल डिस्कनेक्ट रहता है।",
 };
 
 export type CopyKey = keyof typeof en;

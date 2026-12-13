@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
+import { SignedOut } from "@/components/layout/signed-out";
 import { postJson, useAppState } from "@/components/app-data";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -9,11 +10,12 @@ import { PageSkeleton } from "@/components/ui/skeleton";
 import { t } from "@/lib/copy";
 
 export function ConnectionsPage() {
-  const { state, loading, setState } = useAppState();
+  const { state, signedOut, loading, setState } = useAppState();
   const [busy, setBusy] = useState(false);
   const [mailMessage, setMailMessage] = useState("");
   const [mailError, setMailError] = useState("");
-  if (loading || !state) return <div className="sam-page"><PageSkeleton label="Loading connections" /></div>;
+  if (loading) return <div className="sam-page"><PageSkeleton label="Loading connections" /></div>;
+  if (signedOut || !state) return <SignedOut />;
   return (
     <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>
       <div className="sam-sections">

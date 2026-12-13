@@ -520,12 +520,16 @@ async function createCaseFromEvidence(
     question:
       org.category === "warranty" && amount === 0
         ? "Do you want to add documents for this warranty claim?"
-        : "Did you receive the promised refund?",
+        : merchantProcessed
+          ? "The organisation says the refund was processed. Did it reach your account?"
+          : "Did you receive the promised refund?",
     options: org.category === "warranty" && amount === 0 ? ["document_added", "document_missing"] : ["not_received", "fully_received", "partially_received", "unsure"],
     reason:
       org.category === "warranty" && amount === 0
         ? "The warranty claim has no invoice in the mailbox. Add one if you have it."
-        : "Refund receipt cannot be verified from available evidence.",
+        : merchantProcessed
+          ? "A merchant statement is not treated as proof that the money arrived."
+          : "Refund receipt cannot be verified from available evidence.",
     resume_workflow: "eligibility_validation",
   });
 }
@@ -1119,13 +1123,24 @@ async function applyIncomingMessage(user: ViewerUser, message: MailMessage) {
       "The organisation reported a refund step. Recovery stays unverified until receipt is confirmed.",
       "Monitoring Agent",
     );
-    if (!(await hasOpenRequest(current.id, user.id, "confirmation"))) {
+    const receiptQuestion =
+      kind === "approved"
+        ? "The organisation says the refund was approved. Did it reach your account?"
+        : "The organisation says the refund was processed. Did it reach your account?";
+    const openReceipt = await sql<{ id: string }>(
+      "select id from human_requests where case_id = $1 and user_id = $2 and status = 'open' and request_type = 'confirmation'",
+      [current.id, user.id],
+    );
+    if (openReceipt[0]) {
+      await sql("update human_requests set question = $1, reason = $2 where id = $3", [
+        receiptQuestion,
+        "A merchant statement is not treated as proof that the money arrived.",
+        openReceipt[0].id,
+      ]);
+    } else {
       await createRequest(user.id, current.id, {
         request_type: "confirmation",
-        question:
-          kind === "approved"
-            ? "The organisation says the refund was approved. Did it reach your account?"
-            : "The organisation says the refund was processed. Did it reach your account?",
+        question: receiptQuestion,
         options: ["not_received", "fully_received", "partially_received", "unsure"],
         reason: "A merchant statement is not treated as proof that the money arrived.",
         resume_workflow: "resolution_verification",

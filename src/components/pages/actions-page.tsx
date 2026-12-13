@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
+import { SignedOut } from "@/components/layout/signed-out";
 import { postJson, useAppState } from "@/components/app-data";
 import { HumanRequest } from "@/components/samadhan/human-request";
 import { Button } from "@/components/ui/button";
@@ -12,9 +13,10 @@ import { t } from "@/lib/copy";
 import { formatWhen } from "@/components/ui/money";
 
 export function ActionsPage() {
-  const { state, loading, setState } = useAppState();
+  const { state, signedOut, loading, setState } = useAppState();
   const [busy, setBusy] = useState(false);
-  if (loading || !state) return <div className="sam-page"><PageSkeleton label="Loading requests" /></div>;
+  if (loading) return <div className="sam-page"><PageSkeleton label="Loading requests" /></div>;
+  if (signedOut || !state) return <SignedOut />;
   return (
     <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>
       <div className="sam-sections">
