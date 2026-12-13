@@ -233,7 +233,13 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
           </section>
         ) : null}
 
-        {detail.plan ? <RecoveryPlan objective={detail.plan.objective} level={detail.plan.escalation_level} steps={detail.plan.steps} /> : null}
+        {detail.plan ? (
+          <RecoveryPlan
+            objective={detail.plan.objective}
+            level={Math.max(detail.plan.escalation_level, current.escalation_level)}
+            steps={detail.plan.steps}
+          />
+        ) : null}
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {(["journal", "evidence", "outreach"] as const).map((item) => (
