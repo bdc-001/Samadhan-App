@@ -10,8 +10,10 @@ export type AppState = {
     autonomyMode: string;
     notifications: boolean;
     outreachStopped: boolean;
+    plan?: string;
   };
   connection: { provider: string; status: string; account_label: string; scopes: string } | null;
+  channels?: Array<{ provider: string; account_label: string }>;
   gmailConfigured: boolean;
   modelConfigured: boolean;
   cases: Array<{
@@ -70,6 +72,14 @@ export type AppState = {
     due: boolean;
   }>;
   demoNow?: string | null;
+  household?: {
+    plan: string;
+    name: string;
+    members: Array<{ id: string; displayName: string }>;
+    shared: Array<{ id: string; caseRef: string; organisation: string; status: string; amount: number }>;
+    hiddenCount: number;
+  };
+  notifications?: Array<{ id: string; kind: string; title: string; body: string; read: boolean; created_at: string }>;
   mailCheck?: { summary: string; added: number; updated: number; created: number; ignored: number };
   ledger: { potential: number; recovered: number; active: number; recoveredCount: number; needsInput: number };
 };

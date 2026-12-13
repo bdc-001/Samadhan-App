@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "NODE_ENV=production tsx --test src/server/engine.test.ts src/server/monitoring.test.ts src/server/safeguards.test.ts"
+    "test": "NODE_ENV=production tsx --test src/server/engine.test.ts src/server/monitoring.test.ts src/server/safeguards.test.ts src/server/household.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

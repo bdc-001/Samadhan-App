@@ -49,7 +49,7 @@ type Detail = {
     request_type: string;
     resume_workflow: string;
   }[];
-  dossier: { id: string; version: number; summary: string; body: string; created_at: string } | null;
+  dossier: { id: string; version: number; summary: string; body: string; created_at: string; filing_status?: string } | null;
 };
 
 export function CaseDetailPage({ caseId }: { caseId: string }) {
@@ -231,7 +231,7 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
               Grievance dossier
             </p>
             <h2 className="type-h3" style={{ marginTop: 8 }}>
-              Prepared, not filed
+              {detail.dossier.filing_status === "recorded" ? "Recorded here. Not filed." : "Prepared, not filed"}
             </h2>
             <p className="type-body-md">{detail.dossier.summary}</p>
             <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: 14, lineHeight: "22px" }}>{detail.dossier.body}</pre>
@@ -250,6 +250,11 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
             >
               Download dossier
             </Button>
+            {detail.dossier.filing_status !== "recorded" ? (
+              <Button type="button" variant="secondary" style={{ marginLeft: 8 }} onClick={() => void postJson(`/api/cases/${caseId}/filing`).then((payload) => setDetail(payload as Detail))}>
+                Record filing pack
+              </Button>
+            ) : null}
           </section>
         ) : null}
 
@@ -335,6 +340,46 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
             <Button type="button" variant="secondary" onClick={() => void postJson(`/api/cases/${caseId}/escalate`).then((payload) => setDetail(payload as Detail))}>
               Prepare grievance dossier
             </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setError("");
+              void postJson("/api/household", { action: "share", caseId })
+                .then(() => load())
+                .catch((err: unknown) => setError(err instanceof Error ? err.message : "The case could not be shared."));
+            }}
+          >
+            Share with household
+          </Button>
+          {current.status === "awaiting_response" || current.status === "refund_initiated" ? (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setError("");
+                  void postJson(`/api/cases/${caseId}/channel`, { channel: "whatsapp" })
+                    .then((payload) => setDetail(payload as Detail))
+                    .catch((err: unknown) => setError(err instanceof Error ? err.message : "The note could not be recorded."));
+                }}
+              >
+                Record WhatsApp note
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setError("");
+                  void postJson(`/api/cases/${caseId}/channel`, { channel: "outlook" })
+                    .then((payload) => setDetail(payload as Detail))
+                    .catch((err: unknown) => setError(err instanceof Error ? err.message : "The note could not be recorded."));
+                }}
+              >
+                Record Outlook note
+              </Button>
+            </>
           ) : null}
         </div>
         ) : null}

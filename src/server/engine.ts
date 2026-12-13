@@ -7,7 +7,8 @@ import {
   issueFor,
   type ExtractedFact,
 } from "@/server/extract";
-import { classifyIncoming, containsInjection, demoMailbox, isSyntheticMail, laterDemoMail, searchMailbox, seedQueries, type MailMessage } from "@/server/mailbox";
+import { classifyIncoming, containsInjection, demoMailbox, isSyntheticMail, laterDemoMail, laterOutlookMail, laterWhatsappMail, outlookDemoMail, searchMailbox, seedQueries, whatsappDemoMail, type MailMessage } from "@/server/mailbox";
+import { notify } from "@/server/notify";
 import { GMAIL_DISCONNECTED_MESSAGE } from "@/server/release";
 import { buildDossierText } from "@/server/dossier";
 import { canPerform } from "@/server/permissions";
@@ -135,6 +136,30 @@ const directory = [
     contact: "Customer support channel recorded from correspondence",
     source: "https://www.makemytrip.com/",
   },
+  {
+    id: "ORG-IRCTC",
+    name: "IRCTC",
+    type: "Travel provider",
+    primary: "Customer support ticket",
+    secondary: "Grievance officer",
+    external: "Applicable travel grievance mechanism",
+    evidence: "Ticket number, cancellation confirmation",
+    sla: "Refund timeline stated by the merchant",
+    contact: "Customer support channel recorded from correspondence",
+    source: "https://www.irctc.co.in/",
+  },
+  {
+    id: "ORG-PHONEPE",
+    name: "PhonePe",
+    type: "Payment provider",
+    primary: "In-app support",
+    secondary: "Payment dispute channel, where eligible",
+    external: "Applicable payment grievance mechanism",
+    evidence: "Transaction reference, debit amount",
+    sla: "Payment response period, verified before escalation",
+    contact: "Support channel recorded from correspondence",
+    source: "https://www.phonepe.com/",
+  },
 ];
 
 async function audit(userId: string, action: string, detail: string) {
@@ -247,6 +272,76 @@ export async function connectDemoMailbox(user: ViewerUser) {
   }
   await audit(user.id, "connect_demo", "Demonstration mailbox connected. Sample correspondence is labelled as demonstration data.");
   await discover(user);
+}
+
+export async function connectDemonstrationChannel(user: ViewerUser, channel: "outlook" | "whatsapp") {
+  await ensureDirectory();
+  const provider = channel === "outlook" ? "demo-outlook" : "demo-whatsapp";
+  const label = channel === "outlook" ? "Demonstration Outlook" : "Demonstration WhatsApp";
+  const existing = await sql<{ id: string }>("select id from connections where user_id = $1 and provider = $2 and status = 'connected'", [
+    user.id,
+    provider,
+  ]);
+  if (!existing[0]) {
+    await sql(
+      `insert into connections (id, user_id, provider, status, scopes, credentials, account_label, created_at)
+       values ($1,$2,$3,'connected',$4,null,$5,$6)`,
+      [newId("con"), user.id, provider, "demo.read", label, nowIso()],
+    );
+  }
+  for (const message of channel === "outlook" ? outlookDemoMail() : whatsappDemoMail()) {
+    await storeMessage(user.id, message);
+  }
+  await discover(user);
+  await notify(user.id, "channel", `${label} connected`, "Sample messages were stored in Samadhan. Nothing was read from a live account.");
+  await audit(user.id, "connect_channel", `${label} connected with sample correspondence only.`);
+}
+
+const channelRecipients = {
+  whatsapp: "demo-merchant-whatsapp",
+  outlook: "demo-merchant-outlook@samadhan.local",
+} as const;
+
+export async function recordDemonstrationChannel(user: ViewerUser, caseId: string, channel: "outlook" | "whatsapp") {
+  const current = await getCase(user.id, caseId);
+  if (!current) throw new Error("Case not found.");
+  if (!(await mandateActive(user.id, caseId))) {
+    throw new Error("Approve the recovery plan before recording a message.");
+  }
+  const recipient = channelRecipients[channel];
+  const idempotency = `${caseId}:${channel}:recorded`;
+  const existing = await sql<{ id: string }>("select id from communications where user_id = $1 and idempotency_key = $2", [user.id, idempotency]);
+  if (existing[0]) return existing[0].id;
+  const subject = channel === "whatsapp" ? `WhatsApp note for ${current.transaction_id}` : `Outlook note for ${current.transaction_id}`;
+  const body = `Recorded ${channel} note for ${current.organisation} ${current.transaction_id}. This message stays inside Samadhan and was not sent.`;
+  await sql(
+    `insert into communications (id, case_id, user_id, direction, channel, recipient, subject, body, thread_ref, idempotency_key, status, created_at)
+     values ($1,$2,$3,'outbound',$4,$5,$6,$7,$8,$9,'recorded',$10)`,
+    [newId("com"), caseId, user.id, channel, recipient, subject, body, current.transaction_id, idempotency, nowIso()],
+  );
+  await event(user.id, caseId, "Channel note recorded", `${subject} was stored for ${recipient}. Nothing was sent.`, "Communication Agent");
+  await notify(user.id, "channel", "Message recorded", `${subject} is stored in the case. It was not sent.`);
+  return idempotency;
+}
+
+export async function recordFilingPack(user: ViewerUser, caseId: string) {
+  const current = await getCase(user.id, caseId);
+  if (!current) throw new Error("Case not found.");
+  const dossiers = await sql<{ id: string; body: string }>(
+    "select id, body from escalation_dossiers where case_id = $1 and user_id = $2 order by version desc limit 1",
+    [caseId, user.id],
+  );
+  if (!dossiers[0]) throw new Error("Prepare the dossier before recording a filing pack.");
+  await sql("update escalation_dossiers set filing_status = 'recorded' where id = $1", [dossiers[0].id]);
+  await event(
+    user.id,
+    caseId,
+    "Filing pack recorded",
+    "The dossier is stored in Samadhan. It has not been submitted to any portal, regulator, or organisation.",
+    "Strategy Agent",
+  );
+  await notify(user.id, "filing", "Filing pack recorded", `${current.case_ref} is stored here and has not been filed.`);
+  await audit(user.id, "filing_recorded", `${current.case_ref} recorded locally and not submitted`);
 }
 
 export async function disconnectMailbox(user: ViewerUser) {
@@ -426,8 +521,11 @@ async function createCaseFromEvidence(
       org.category === "warranty" && amount === 0
         ? "Do you want to add documents for this warranty claim?"
         : "Did you receive the promised refund?",
-    options: org.category === "warranty" && amount === 0 ? ["not_received", "unsure"] : ["not_received", "fully_received", "partially_received", "unsure"],
-    reason: "Refund receipt cannot be verified from available evidence.",
+    options: org.category === "warranty" && amount === 0 ? ["document_added", "document_missing"] : ["not_received", "fully_received", "partially_received", "unsure"],
+    reason:
+      org.category === "warranty" && amount === 0
+        ? "The warranty claim has no invoice in the mailbox. Add one if you have it."
+        : "Refund receipt cannot be verified from available evidence.",
     resume_workflow: "eligibility_validation",
   });
 }
@@ -1105,21 +1203,19 @@ async function applyIncomingMessage(user: ViewerUser, message: MailMessage) {
 
 export async function checkNewMail(user: ViewerUser) {
   await ensureDirectory();
-  const connections = await sql<{ provider: string; status: string; credentials: string | null }>(
-    "select provider, status, credentials from connections where user_id = $1 order by created_at desc limit 1",
+  const connections = await sql<{ provider: string; status: string }>(
+    "select provider, status from connections where user_id = $1 and status = 'connected'",
     [user.id],
   );
-  const connection = connections[0];
-  if (!connection || connection.status !== "connected") {
-    throw new Error("Connect a mailbox before checking for new mail.");
+  const allowed = connections.some((item) => item.provider === "demo" || item.provider === "demo-outlook" || item.provider === "demo-whatsapp");
+  if (!allowed) {
+    throw new Error(connections.length === 0 ? "Connect a mailbox before checking for new mail." : GMAIL_DISCONNECTED_MESSAGE);
   }
 
   const incoming: MailMessage[] = [];
-  if (connection.provider === "demo") {
-    incoming.push(...laterDemoMail());
-  } else {
-    throw new Error(GMAIL_DISCONNECTED_MESSAGE);
-  }
+  if (connections.some((item) => item.provider === "demo")) incoming.push(...laterDemoMail());
+  if (connections.some((item) => item.provider === "demo-outlook")) incoming.push(...laterOutlookMail());
+  if (connections.some((item) => item.provider === "demo-whatsapp")) incoming.push(...laterWhatsappMail());
 
   let added = 0;
   let updated = 0;
@@ -1143,6 +1239,7 @@ export async function checkNewMail(user: ViewerUser) {
           ignored ? ` ${ignored} untrusted message${ignored === 1 ? "" : "s"} ignored.` : ""
         }`;
   await audit(user.id, "mail_check", summary);
+  if (added > 0) await notify(user.id, "mail", "New demonstration mail", summary);
   return { added, updated, created, ignored, summary };
 }
 
@@ -1286,11 +1383,19 @@ export async function deleteUserData(user: ViewerUser) {
     "oauth_states",
     "agent_runs",
     "audit_logs",
+    "app_notifications",
   ];
   for (const table of tables) {
     await sql(`delete from ${table} where user_id = $1`, [user.id]);
   }
-  await sql("update users set outreach_stopped = 0, autonomy_mode = 'assisted', demo_now = null where id = $1", [user.id]);
+  await sql("delete from case_shares where owner_user_id = $1", [user.id]);
+  const homes = await sql<{ id: string }>("select id from households where owner_user_id = $1", [user.id]);
+  for (const home of homes) {
+    await sql("delete from household_members where household_id = $1", [home.id]);
+    await sql("delete from case_shares where household_id = $1", [home.id]);
+  }
+  await sql("delete from households where owner_user_id = $1", [user.id]);
+  await sql("update users set outreach_stopped = 0, autonomy_mode = 'assisted', demo_now = null, plan_code = 'demonstration' where id = $1", [user.id]);
 }
 
 export async function answerFollowUpOrSettlement(user: ViewerUser, requestId: string, response: string) {
@@ -1409,7 +1514,7 @@ export async function assistantReply(user: ViewerUser, message: string) {
       "select subject, recipient, case_id from communications where user_id = $1 and direction = 'outbound' order by created_at desc",
       [user.id],
     );
-    if (sent.length === 0) return { reply: "No outreach has been sent yet.", cases: [] };
+    if (sent.length === 0) return { reply: "No outreach has been recorded yet. Nothing has been sent.", cases: [] };
     return { reply: sent.map((item) => `${item.subject} to ${item.recipient}`).join("\n"), cases: [] };
   }
   if (/need from me|information do you need|what information/.test(text)) {

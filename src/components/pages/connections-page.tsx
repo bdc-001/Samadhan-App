@@ -60,8 +60,55 @@ export function ConnectionsPage() {
             </Button>
           </div>
           <p className="type-caption" style={{ color: "var(--muted)" }}>
-            Gmail stays disconnected in this release. Recovery uses the demonstration mailbox and sample correspondence.
+            {t(state.user.language, "gmailClosed")}
           </p>
+        </section>
+        <section className="sam-card sam-stack">
+          <h2 className="type-h3" style={{ margin: 0 }}>
+            Other demonstration channels
+          </h2>
+          <p className="type-body-md" style={{ margin: 0 }}>
+            Outlook and WhatsApp here are sample channels. Messages are stored in Samadhan and are not sent to a live account.
+          </p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  setState(await postJson("/api/mailbox/channel", { channel: "outlook" }));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {t(state.user.language, "outlookChannel")}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  setState(await postJson("/api/mailbox/channel", { channel: "whatsapp" }));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {t(state.user.language, "whatsappChannel")}
+            </Button>
+          </div>
+          {(state.channels ?? [])
+            .filter((item) => item.provider !== "demo")
+            .map((item) => (
+              <p key={item.provider} className="type-caption" style={{ margin: 0, color: "var(--muted)" }}>
+                {item.account_label} is connected.
+              </p>
+            ))}
         </section>
         {state.connection?.provider === "demo" ? (
           <section className="sam-card sam-stack">

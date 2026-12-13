@@ -18,6 +18,11 @@ Samadhan is not a government service.
 8. On Discover, check for new mail. Later demonstration messages update matching cases, and a processed refund still waits for your confirmation.
 9. On Overview, advance the demonstration clock to review scheduled follow-ups. Assisted mode asks before a follow-up is recorded.
 10. In Settings, choose Hindi to change navigation, page titles, and recovery labels.
+11. Choose the household plan, add a person by name, and share only the cases you want them to see. No invitation is emailed and no payment is taken.
+12. Connect demonstration Outlook or WhatsApp. Both store sample messages. Recorded notes stay inside Samadhan.
+13. After a dossier is prepared, record a filing pack. It is stored here and is not submitted to any portal.
+14. Speak a question to the assistant when the browser allows it. The transcript stays in the page.
+15. Read in-app notices in the action centre. Gmail push is not used.
 
 Other pages cover cases, the action centre, the assistant, connections, activity, settings, evaluation, and the design system.
 
@@ -38,7 +43,7 @@ Local data is stored in `.pglite/` when `DATABASE_URL` is unset.
 
 ## Credentials
 
-This release uses the demonstration mailbox and sample correspondence only. Gmail and OpenAI stay disconnected. Connect Gmail does not start a live mailbox import, and case details are not sent to a model.
+This release uses the demonstration mailbox, demonstration Outlook, and demonstration WhatsApp. Gmail and OpenAI stay disconnected. Connect Gmail does not start a live mailbox import, and case details are not sent to a model. No email, WhatsApp message, or portal filing leaves Samadhan.
 
 Outreach is recorded for `demo-merchant@samadhan.local` after the consumer approves it. It is not sent to a real merchant.
 

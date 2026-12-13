@@ -8,11 +8,21 @@ import { TextArea } from "@/components/ui/field";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { t } from "@/lib/copy";
 
+type SpeechHandle = {
+  lang: string;
+  start: () => void;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+};
+
 export function AssistantPage() {
   const { state, loading } = useAppState();
   const [message, setMessage] = useState("");
   const [thread, setThread] = useState<{ role: "user" | "agent"; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speechNote, setSpeechNote] = useState("");
   if (loading || !state) return <div className="sam-page"><PageSkeleton label="Opening your recovery representative" /></div>;
   return (
     <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>
@@ -71,11 +81,49 @@ export function AssistantPage() {
             placeholder="What happened with my Amazon refund?"
             style={{ marginTop: 8, minHeight: 80 }}
           />
-          <div style={{ marginTop: 12 }}>
+          <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Button type="submit" disabled={busy}>
               {busy ? "Checking your cases..." : "Send"}
             </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={listening}
+              onClick={() => {
+                const recognitionWindow = window as Window & {
+                  SpeechRecognition?: new () => SpeechHandle;
+                  webkitSpeechRecognition?: new () => SpeechHandle;
+                };
+                const Ctor = recognitionWindow.SpeechRecognition ?? recognitionWindow.webkitSpeechRecognition;
+                if (!Ctor) {
+                  setSpeechNote(t(state.user.language, "speakUnavailable"));
+                  return;
+                }
+                const recognition = new Ctor();
+                recognition.lang = state.user.language === "hi" ? "hi-IN" : "en-IN";
+                recognition.onresult = (event) => {
+                  const transcript = event.results[0]?.[0]?.transcript ?? "";
+                  if (transcript) setMessage(transcript);
+                  setListening(false);
+                };
+                recognition.onerror = () => {
+                  setListening(false);
+                  setSpeechNote(t(state.user.language, "speakUnavailable"));
+                };
+                recognition.onend = () => setListening(false);
+                setSpeechNote("");
+                setListening(true);
+                recognition.start();
+              }}
+            >
+              {listening ? t(state.user.language, "listening") : t(state.user.language, "speak")}
+            </Button>
           </div>
+          {speechNote ? (
+            <p className="type-caption" style={{ color: "var(--muted)" }}>
+              {speechNote}
+            </p>
+          ) : null}
         </form>
       </div>
     </AppShell>

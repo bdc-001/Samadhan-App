@@ -21,6 +21,28 @@ export function ActionsPage() {
         <h1 className="type-h1" style={{ margin: 0 }}>
           {t(state.user.language, "actions")}
         </h1>
+        {(state.notifications ?? []).length > 0 ? (
+          <section className="sam-stack">
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
+              <h2 className="type-h3" style={{ margin: 0 }}>
+                {t(state.user.language, "inAppNotices")}
+              </h2>
+              <Button type="button" variant="secondary" size="sm" onClick={() => void postJson("/api/notifications/read").then(setState)}>
+                {t(state.user.language, "markRead")}
+              </Button>
+            </div>
+            {(state.notifications ?? []).map((item) => (
+              <article key={item.id} className="sam-card">
+                <h3 className="type-h4" style={{ margin: 0 }}>
+                  {item.title}
+                </h3>
+                <p className="type-body-md" style={{ margin: "4px 0 0" }}>
+                  {item.body}
+                </p>
+              </article>
+            ))}
+          </section>
+        ) : null}
         {state.requests.length === 0 ? (
           <EmptyState title={t(state.user.language, "caughtUp")} description={t(state.user.language, "noRequests")} />
         ) : (

@@ -18,6 +18,8 @@ const orgRules: { test: RegExp; name: string; id: string; category: string }[] =
   { test: /netflix/i, name: "Netflix", id: "ORG-NETFLIX", category: "subscription_refund" },
   { test: /warranty|brand\.example/i, name: "Brand Service", id: "ORG-BRAND", category: "warranty" },
   { test: /makemytrip/i, name: "MakeMyTrip", id: "ORG-MMT", category: "travel_refund" },
+  { test: /irctc/i, name: "IRCTC", id: "ORG-IRCTC", category: "travel_refund" },
+  { test: /phonepe/i, name: "PhonePe", id: "ORG-PHONEPE", category: "payment_refund" },
 ];
 
 export function extractAmount(text: string): number | null {
@@ -27,7 +29,7 @@ export function extractAmount(text: string): number | null {
 }
 
 export function extractReference(text: string): string | null {
-  const match = text.match(/\b(BOOKING-\d+|SWG-\d+|FK-\d+|HDFC-DUP-\d+|NET-\d+|WR-\d+|MMT-\d+|\d{3}-\d{7})\b/);
+  const match = text.match(/\b(BOOKING-\d+|SWG-\d+|FK-\d+|HDFC-DUP-\d+|NET-\d+|WR-\d+|MMT-\d+|IRCTC-\d+|PP-\d+|\d{3}-\d{7})\b/);
   return match?.[1] ?? null;
 }
 

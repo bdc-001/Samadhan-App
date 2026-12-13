@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { postJson, useAppState } from "@/components/app-data";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { TextInput } from "@/components/ui/field";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { t } from "@/lib/copy";
@@ -13,6 +14,9 @@ import { t } from "@/lib/copy";
 export function SettingsPage() {
   const { state, loading, setState } = useAppState();
   const [saved, setSaved] = useState("");
+  const [person, setPerson] = useState("");
+  const [householdError, setHouseholdError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   if (loading || !state) return <div className="sam-page"><PageSkeleton label="Loading settings" /></div>;
 
   async function save(body: Record<string, unknown>) {
@@ -31,16 +35,16 @@ export function SettingsPage() {
             {t(state.user.language, "autonomy")}
           </h2>
           <p className="type-body-md" style={{ color: "var(--muted)" }}>
-            Discovery finds claims and recommends actions. Assisted mode asks before each outbound message. Autonomous mode can send routine follow-ups inside an approved mandate.
+            {t(state.user.language, "autonomyLead")}
           </p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {[
-              ["discovery", "Discovery"],
-              ["assisted", "Assisted"],
-              ["autonomous", "Autonomous"],
+              ["discovery", "discoveryMode"],
+              ["assisted", "assistedMode"],
+              ["autonomous", "autonomousMode"],
             ].map(([value, label]) => (
               <Button key={value} type="button" variant={state.user.autonomyMode === value ? "primary" : "secondary"} onClick={() => void save({ autonomyMode: value })}>
-                {label}
+                {t(state.user.language, label as "discoveryMode")}
               </Button>
             ))}
           </div>
@@ -61,13 +65,85 @@ export function SettingsPage() {
             </Button>
           </div>
         </section>
+        <section className="sam-card sam-stack">
+          <h2 className="type-h3" style={{ margin: 0 }}>
+            {t(state.user.language, "planTitle")}
+          </h2>
+          <p className="type-body-md" style={{ color: "var(--muted)", margin: 0 }}>
+            {t(state.user.language, "planLead")}
+          </p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Button type="button" variant={state.user.plan !== "household" ? "primary" : "secondary"} onClick={() => void save({ plan: "demonstration" })}>
+              {t(state.user.language, "demonstrationPlan")}
+            </Button>
+            <Button type="button" variant={state.user.plan === "household" ? "primary" : "secondary"} onClick={() => void save({ plan: "household" })}>
+              {t(state.user.language, "householdPlan")}
+            </Button>
+          </div>
+        </section>
+        <section className="sam-card sam-stack">
+          <h2 className="type-h3" style={{ margin: 0 }}>
+            {t(state.user.language, "householdTitle")}
+          </h2>
+          <p className="type-body-md" style={{ color: "var(--muted)", margin: 0 }}>
+            {t(state.user.language, "householdLead")}
+          </p>
+          <form
+            style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setHouseholdError("");
+              try {
+                setState(await postJson("/api/household", { action: "member", displayName: person }));
+                setPerson("");
+                setSaved("Settings saved");
+              } catch (error) {
+                setHouseholdError(error instanceof Error ? error.message : "The person could not be added.");
+              }
+            }}
+          >
+            <TextInput
+              aria-label={t(state.user.language, "personName")}
+              placeholder={t(state.user.language, "personName")}
+              value={person}
+              onChange={(event) => setPerson(event.target.value)}
+              style={{ maxWidth: 280 }}
+            />
+            <Button type="submit" variant="secondary">
+              {t(state.user.language, "addPerson")}
+            </Button>
+          </form>
+          {householdError ? <Alert tone="danger" title={householdError} /> : null}
+          {(state.household?.members ?? []).map((member) => (
+            <p key={member.id} className="type-body-md" style={{ margin: 0 }}>
+              {member.displayName}
+            </p>
+          ))}
+          <h3 className="type-h4" style={{ margin: 0 }}>
+            {t(state.user.language, "sharedCases")}
+          </h3>
+          {(state.household?.shared ?? []).length === 0 ? (
+            <p className="type-body-md" style={{ margin: 0, color: "var(--muted)" }}>
+              {t(state.user.language, "hiddenCases")}
+            </p>
+          ) : (
+            (state.household?.shared ?? []).map((item) => (
+              <p key={item.id} className="type-body-md" style={{ margin: 0 }}>
+                {item.organisation} · {item.caseRef}
+              </p>
+            ))
+          )}
+          <p className="type-caption" style={{ margin: 0, color: "var(--muted)" }}>
+            {t(state.user.language, "hiddenCases")}: {state.household?.hiddenCount ?? 0}
+          </p>
+        </section>
         <section className="sam-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16 }}>
           <div>
             <h2 className="type-h3" style={{ margin: 0 }}>
               {t(state.user.language, "notifications")}
             </h2>
             <p className="type-body-md" style={{ color: "var(--muted)" }}>
-              Keep case updates visible in the action centre.
+              {t(state.user.language, "notificationsLead")}
             </p>
           </div>
           <Switch checked={state.user.notifications} onCheckedChange={(value) => void save({ notifications: value === true })} />
@@ -83,9 +159,30 @@ export function SettingsPage() {
             <Button type="button" variant="secondary" onClick={() => void postJson("/api/outreach/stop").then(setState)}>
               {t(state.user.language, "stopOutreach")}
             </Button>
-            <Button type="button" variant="destructive" onClick={() => void postJson("/api/data/delete").then(setState)}>
-              {t(state.user.language, "deleteData")}
-            </Button>
+            {confirmDelete ? (
+              <>
+                <p className="type-body-md" style={{ margin: 0 }}>
+                  {t(state.user.language, "deleteConfirm")}
+                </p>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    void postJson("/api/data/delete").then(setState);
+                  }}
+                >
+                  {t(state.user.language, "confirmDelete")}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => setConfirmDelete(false)}>
+                  {t(state.user.language, "cancelDelete")}
+                </Button>
+              </>
+            ) : (
+              <Button type="button" variant="destructive" onClick={() => setConfirmDelete(true)}>
+                {t(state.user.language, "deleteData")}
+              </Button>
+            )}
           </div>
         </section>
         {saved ? <Alert tone="success" title={t(state.user.language, "settingsSaved")} /> : null}

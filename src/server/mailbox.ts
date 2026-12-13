@@ -257,6 +257,44 @@ export function laterDemoMail(): MailMessage[] {
   ];
 }
 
+export function outlookDemoMail(): MailMessage[] {
+  return [
+    {
+      message_id: "msg_irctc_cancel",
+      thread_id: "thr_irctc",
+      folder: "inbox",
+      sender: "support@irctc.example",
+      recipient: "consumer@example.com",
+      subject: "Ticket cancelled IRCTC-44190",
+      body: "Your IRCTC booking IRCTC-44190 was cancelled. A refund of ₹1,240 will be processed. Demonstration correspondence from the sample Outlook mailbox.",
+      sent_at: daysAgo(9),
+    },
+  ];
+}
+
+export function whatsappDemoMail(): MailMessage[] {
+  return [
+    {
+      message_id: "msg_phonepe_chat",
+      thread_id: "thr_phonepe",
+      folder: "inbox",
+      sender: "support@phonepe.example",
+      recipient: "consumer@example.com",
+      subject: "WhatsApp refund pending PP-77821",
+      body: "PhonePe recorded a failed payment. Refund of ₹640 for PP-77821 is pending. Demonstration correspondence from the sample WhatsApp channel.",
+      sent_at: daysAgo(6),
+    },
+  ];
+}
+
+export function laterOutlookMail(): MailMessage[] {
+  return [];
+}
+
+export function laterWhatsappMail(): MailMessage[] {
+  return [];
+}
+
 export type IncomingKind = "injection" | "approved" | "processed" | "rejected" | "documents" | "partial" | "ack" | "update";
 
 export function classifyIncoming(body: string): IncomingKind {

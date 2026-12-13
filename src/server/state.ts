@@ -1,9 +1,11 @@
 import { sql } from "@/lib/db";
 import { clockNow } from "@/server/engine";
+import { householdSummary } from "@/server/household";
+import { listNotifications } from "@/server/notify";
 import type { ViewerUser } from "@/server/viewer";
 
 export async function loadState(user: ViewerUser) {
-  const fresh = (await sql<ViewerUser & { demo_now: string | null }>("select * from users where id = $1", [user.id]))[0] ?? user;
+  const fresh = (await sql<ViewerUser & { demo_now: string | null; plan_code?: string }>("select * from users where id = $1", [user.id]))[0] ?? user;
   const connections = await sql<{ provider: string; status: string; account_label: string; scopes: string }>(
     "select provider, status, account_label, scopes from connections where user_id = $1 order by created_at desc",
     [user.id],
@@ -32,7 +34,8 @@ export async function loadState(user: ViewerUser) {
     .reduce((sum, item) => sum + Number(item.potential_recovery ?? 0), 0);
   const recovered = recoveries.reduce((sum, item) => sum + Number(item.amount ?? 0), 0);
   const active = cases.filter((item) => !["recovered", "already_resolved", "closed", "unsuccessful"].includes(String(item.status))).length;
-  const connected = connections.find((item) => item.status === "connected") ?? null;
+  const openConnections = connections.filter((item) => item.status === "connected");
+  const connected = openConnections.find((item) => item.provider === "demo") ?? openConnections[0] ?? null;
   const scheduled = await sql<Record<string, unknown>>(
     `select action_queue.id, action_queue.case_id, action_queue.action, action_queue.status, action_queue.run_at,
             cases.organisation, cases.case_ref, cases.status as case_status
@@ -41,7 +44,8 @@ export async function loadState(user: ViewerUser) {
      order by action_queue.run_at asc`,
     [user.id],
   );
-  const demoNow = connected?.provider === "demo" ? await clockNow(user.id) : null;
+  const demoNow = openConnections.some((item) => item.provider === "demo") ? await clockNow(user.id) : null;
+  const notes = await listNotifications(user.id);
   return {
     user: {
       displayName: fresh.display_name,
@@ -50,8 +54,10 @@ export async function loadState(user: ViewerUser) {
       autonomyMode: fresh.autonomy_mode,
       notifications: Number(fresh.notifications) === 1,
       outreachStopped: Number(fresh.outreach_stopped) === 1,
+      plan: fresh.plan_code === "household" ? "household" : "demonstration",
     },
     connection: connected,
+    channels: openConnections.map((item) => ({ provider: item.provider, account_label: item.account_label })),
     gmailConfigured: false,
     modelConfigured: false,
     cases: cases.map(normalizeCase),
@@ -76,6 +82,15 @@ export async function loadState(user: ViewerUser) {
       due: demoNow ? String(item.run_at) <= demoNow : String(item.run_at) <= new Date().toISOString(),
     })),
     demoNow,
+    household: await householdSummary(user.id),
+    notifications: notes.map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      title: item.title,
+      body: item.body,
+      read: Number(item.read_flag) === 1,
+      created_at: item.created_at,
+    })),
     ledger: {
       potential,
       recovered,
@@ -124,7 +139,7 @@ export async function loadCase(user: ViewerUser, caseId: string) {
     ? { ...plans[0], steps: JSON.parse(String(plans[0].steps ?? "[]")) as { day: string; action: string }[] }
     : null;
   const dossiers = await sql<Record<string, unknown>>(
-    "select id, version, status, channel, summary, body, created_at from escalation_dossiers where case_id = $1 and user_id = $2 order by version desc limit 1",
+    "select id, version, status, filing_status, channel, summary, body, created_at from escalation_dossiers where case_id = $1 and user_id = $2 order by version desc limit 1",
     [caseId, user.id],
   );
   return {

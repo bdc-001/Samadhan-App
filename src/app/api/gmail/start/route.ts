@@ -12,5 +12,5 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const redirectUri = `${url.origin}/api/gmail/callback`;
   const state = await createOAuthState(user.id);
-  return Response.redirect(authorizationUrl(redirectUri, state, false), 302);
+  return Response.redirect(authorizationUrl(redirectUri, state), 302);
 }
