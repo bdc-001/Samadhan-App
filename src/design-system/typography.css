@@ -1,0 +1,103 @@
+.type-display-xl {
+  font-size: 64px;
+  line-height: 68px;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+.type-display-lg {
+  font-size: 48px;
+  line-height: 54px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.type-display-md {
+  font-size: 40px;
+  line-height: 48px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.type-h1 {
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.type-h2 {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.type-h3 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.type-h4 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.type-body-lg {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+}
+.type-body-md {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 400;
+}
+.type-body-sm {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+}
+.type-label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+.type-button {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.type-caption {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+}
+.type-overline {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.financial-value {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.font-hindi {
+  font-family: var(--font-hindi);
+}
+
+@media (max-width: 767px) {
+  .type-display-xl,
+  .type-display-lg {
+    font-size: 40px;
+    line-height: 48px;
+  }
+  .type-h1 {
+    font-size: 26px;
+    line-height: 32px;
+  }
+  .financial-value-lg {
+    font-size: 36px;
+    line-height: 40px;
+  }
+}
