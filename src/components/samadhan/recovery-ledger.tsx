@@ -1,4 +1,5 @@
 import { Money } from "@/components/ui/money";
+import { t } from "@/lib/copy";
 
 export function RecoveryLedger({
   potential,
@@ -6,17 +7,19 @@ export function RecoveryLedger({
   active,
   recoveredCount,
   monitoring,
+  language,
 }: {
   potential: number;
   recovered: number;
   active: number;
   recoveredCount: number;
   monitoring: string;
+  language?: string;
 }) {
   return (
     <section className="sam-card" aria-label="Recovery ledger">
       <p className="type-overline" style={{ margin: 0, color: "var(--muted)" }}>
-        Recovery ledger
+        {t(language, "ledger")}
       </p>
       <div
         style={{
@@ -28,7 +31,7 @@ export function RecoveryLedger({
       >
         <div>
           <p className="type-label" style={{ margin: 0, color: "var(--muted)" }}>
-            Money potentially recoverable
+            {t(language, "potential")}
           </p>
           <p className="financial-value financial-value-lg" style={{ margin: "8px 0 0", fontSize: 40, lineHeight: "44px" }}>
             <Money amount={potential} size={40} />
@@ -39,7 +42,7 @@ export function RecoveryLedger({
         </div>
         <div>
           <p className="type-label" style={{ margin: 0, color: "var(--muted)" }}>
-            Recovered
+            {t(language, "recovered")}
           </p>
           <p style={{ margin: "8px 0 0", color: "var(--success)" }}>
             <Money amount={recovered} size={32} />
@@ -50,7 +53,7 @@ export function RecoveryLedger({
         </div>
         <div>
           <p className="type-label" style={{ margin: 0, color: "var(--muted)" }}>
-            Active claims
+            {t(language, "active")}
           </p>
           <p className="financial-value" style={{ margin: "8px 0 0", fontSize: 32, lineHeight: "40px" }}>
             {String(active).padStart(2, "0")}

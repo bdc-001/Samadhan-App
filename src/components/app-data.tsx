@@ -58,6 +58,19 @@ export type AppState = {
     created_at: string;
     case_id: string;
   }>;
+  scheduled?: Array<{
+    id: string;
+    case_id: string;
+    action: string;
+    status: string;
+    run_at: string;
+    organisation: string;
+    case_ref: string;
+    case_status: string;
+    due: boolean;
+  }>;
+  demoNow?: string | null;
+  mailCheck?: { summary: string; added: number; updated: number; created: number; ignored: number };
   ledger: { potential: number; recovered: number; active: number; recoveredCount: number; needsInput: number };
 };
 

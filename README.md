@@ -15,6 +15,9 @@ Samadhan is not a government service.
 5. Simulate a merchant approval, then confirm whether the refund arrived.
 6. Check Overview again. Recovered money is counted only after receipt is confirmed.
 7. If the organisation rejects the claim, approve a grievance dossier. Samadhan prepares it and does not file it with any portal.
+8. On Discover, check for new mail. Later demonstration messages update matching cases, and a processed refund still waits for your confirmation.
+9. On Overview, advance the demonstration clock to review scheduled follow-ups. Assisted mode asks before a follow-up is recorded.
+10. In Settings, choose Hindi to change navigation, page titles, and recovery labels.
 
 Other pages cover cases, the action centre, the assistant, connections, activity, settings, evaluation, and the design system.
 

@@ -1,8 +1,9 @@
 import { sql } from "@/lib/db";
+import { clockNow } from "@/server/engine";
 import type { ViewerUser } from "@/server/viewer";
 
 export async function loadState(user: ViewerUser) {
-  const fresh = (await sql<ViewerUser>("select * from users where id = $1", [user.id]))[0] ?? user;
+  const fresh = (await sql<ViewerUser & { demo_now: string | null }>("select * from users where id = $1", [user.id]))[0] ?? user;
   const connections = await sql<{ provider: string; status: string; account_label: string; scopes: string }>(
     "select provider, status, account_label, scopes from connections where user_id = $1 order by created_at desc",
     [user.id],
@@ -32,6 +33,15 @@ export async function loadState(user: ViewerUser) {
   const recovered = recoveries.reduce((sum, item) => sum + Number(item.amount ?? 0), 0);
   const active = cases.filter((item) => !["recovered", "already_resolved", "closed", "unsuccessful"].includes(String(item.status))).length;
   const connected = connections.find((item) => item.status === "connected") ?? null;
+  const scheduled = await sql<Record<string, unknown>>(
+    `select action_queue.id, action_queue.case_id, action_queue.action, action_queue.status, action_queue.run_at,
+            cases.organisation, cases.case_ref, cases.status as case_status
+     from action_queue join cases on cases.id = action_queue.case_id
+     where action_queue.user_id = $1 and action_queue.status = 'scheduled'
+     order by action_queue.run_at asc`,
+    [user.id],
+  );
+  const demoNow = connected?.provider === "demo" ? await clockNow(user.id) : null;
   return {
     user: {
       displayName: fresh.display_name,
@@ -54,6 +64,18 @@ export async function loadState(user: ViewerUser) {
     })),
     events,
     communications,
+    scheduled: scheduled.map((item) => ({
+      id: String(item.id),
+      case_id: String(item.case_id),
+      action: String(item.action),
+      status: String(item.status),
+      run_at: String(item.run_at),
+      organisation: String(item.organisation ?? ""),
+      case_ref: String(item.case_ref ?? ""),
+      case_status: String(item.case_status ?? ""),
+      due: demoNow ? String(item.run_at) <= demoNow : String(item.run_at) <= new Date().toISOString(),
+    })),
+    demoNow,
     ledger: {
       potential,
       recovered,

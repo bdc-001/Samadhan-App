@@ -6,6 +6,7 @@ import { postJson, useAppState } from "@/components/app-data";
 import { Button } from "@/components/ui/button";
 import { TextArea } from "@/components/ui/field";
 import { PageSkeleton } from "@/components/ui/skeleton";
+import { t } from "@/lib/copy";
 
 export function AssistantPage() {
   const { state, loading } = useAppState();
@@ -14,11 +15,11 @@ export function AssistantPage() {
   const [busy, setBusy] = useState(false);
   if (loading || !state) return <div className="sam-page"><PageSkeleton label="Opening your recovery representative" /></div>;
   return (
-    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"}>
+    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>
       <div style={{ maxWidth: "var(--reading-max)" }} className="sam-sections">
         <div>
           <h1 className="type-h1" style={{ margin: 0 }}>
-            Samadhan assistant
+            {t(state.user.language, "assistant")}
           </h1>
           <p className="type-body-md" style={{ color: "var(--muted)" }}>
             Your recovery representative

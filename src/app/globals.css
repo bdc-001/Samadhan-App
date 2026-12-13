@@ -63,6 +63,11 @@ a {
   color: var(--primary);
 }
 
+.font-hindi,
+html[lang="hi"] body {
+  font-family: var(--font-hindi-face), "Noto Sans Devanagari", var(--font-figtree), "Figtree", system-ui, sans-serif;
+}
+
 .sam-card {
   background: var(--surface);
   border: 1px solid var(--line);

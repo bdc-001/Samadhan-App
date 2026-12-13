@@ -17,6 +17,7 @@ const orgRules: { test: RegExp; name: string; id: string; category: string }[] =
   { test: /flipkart/i, name: "Flipkart", id: "ORG-FLIPKART", category: "ecommerce_refund" },
   { test: /netflix/i, name: "Netflix", id: "ORG-NETFLIX", category: "subscription_refund" },
   { test: /warranty|brand\.example/i, name: "Brand Service", id: "ORG-BRAND", category: "warranty" },
+  { test: /makemytrip/i, name: "MakeMyTrip", id: "ORG-MMT", category: "travel_refund" },
 ];
 
 export function extractAmount(text: string): number | null {
@@ -26,7 +27,7 @@ export function extractAmount(text: string): number | null {
 }
 
 export function extractReference(text: string): string | null {
-  const match = text.match(/\b(BOOKING-\d+|SWG-\d+|FK-\d+|HDFC-DUP-\d+|NET-\d+|WR-\d+|\d{3}-\d{7})\b/);
+  const match = text.match(/\b(BOOKING-\d+|SWG-\d+|FK-\d+|HDFC-DUP-\d+|NET-\d+|WR-\d+|MMT-\d+|\d{3}-\d{7})\b/);
   return match?.[1] ?? null;
 }
 

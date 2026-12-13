@@ -7,7 +7,8 @@ import {
   issueFor,
   type ExtractedFact,
 } from "@/server/extract";
-import { containsInjection, demoMailbox, searchMailbox, seedQueries, type MailMessage } from "@/server/mailbox";
+import { classifyIncoming, containsInjection, demoMailbox, laterDemoMail, searchMailbox, seedQueries, type MailMessage } from "@/server/mailbox";
+import { decryptSecret, fetchGmailMailbox } from "@/server/gmail";
 import { buildDossierText } from "@/server/dossier";
 import { canPerform } from "@/server/permissions";
 import type { ViewerUser } from "@/server/viewer";
@@ -122,6 +123,18 @@ const directory = [
     contact: "Service channel recorded from correspondence",
     source: "https://www.india.gov.in/",
   },
+  {
+    id: "ORG-MMT",
+    name: "MakeMyTrip",
+    type: "Travel provider",
+    primary: "Customer support ticket",
+    secondary: "Grievance officer",
+    external: "Applicable travel grievance mechanism",
+    evidence: "Booking ID, cancellation confirmation",
+    sla: "Refund timeline stated by the merchant",
+    contact: "Customer support channel recorded from correspondence",
+    source: "https://www.makemytrip.com/",
+  },
 ];
 
 async function audit(userId: string, action: string, detail: string) {
@@ -153,27 +166,41 @@ async function runLog(userId: string, caseId: string | null, agent: string, outp
   ]);
 }
 
+async function insertOrganisation(org: (typeof directory)[number]) {
+  await sql(
+    `insert into organisations (id, name, organisation_type, primary_channel, secondary_channel, external_channel, required_evidence, response_sla)
+     values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [org.id, org.name, org.type, org.primary, org.secondary, org.external, org.evidence, org.sla],
+  );
+  await sql(
+    `insert into organisation_contacts (id, organisation_id, role, channel, address, source_url, verified_on, categories)
+     values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [newId("ctc"), org.id, "customer_support", "email", "demo-merchant@samadhan.local", org.source, "2026-12-13", "refund"],
+  );
+  await sql("insert into policies (id, organisation_id, title, summary, source_url) values ($1,$2,$3,$4,$5)", [
+    newId("pol"),
+    org.id,
+    `${org.name} refund handling`,
+    org.sla,
+    org.source,
+  ]);
+}
+
+async function ensureMissingOrganisations() {
+  for (const org of directory) {
+    const existing = await sql<{ id: string }>("select id from organisations where id = $1", [org.id]);
+    if (existing.length === 0) await insertOrganisation(org);
+  }
+}
+
 export async function ensureDirectory() {
   const existing = await sql<{ id: string }>("select id from organisations limit 1");
-  if (existing.length > 0) return;
+  if (existing.length > 0) {
+    await ensureMissingOrganisations();
+    return;
+  }
   for (const org of directory) {
-    await sql(
-      `insert into organisations (id, name, organisation_type, primary_channel, secondary_channel, external_channel, required_evidence, response_sla)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [org.id, org.name, org.type, org.primary, org.secondary, org.external, org.evidence, org.sla],
-    );
-    await sql(
-      `insert into organisation_contacts (id, organisation_id, role, channel, address, source_url, verified_on, categories)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [newId("ctc"), org.id, "customer_support", "email", "demo-merchant@samadhan.local", org.source, "2026-12-13", "refund"],
-    );
-    await sql("insert into policies (id, organisation_id, title, summary, source_url) values ($1,$2,$3,$4,$5)", [
-      newId("pol"),
-      org.id,
-      `${org.name} refund handling`,
-      org.sla,
-      org.source,
-    ]);
+    await insertOrganisation(org);
   }
 }
 
@@ -764,7 +791,7 @@ async function classifyReply(user: ViewerUser, current: CaseRow, body: string) {
     await createRequest(user.id, current.id, {
       request_type: "missing_document",
       question: "The organisation asked for another document. Can you upload it?",
-      options: ["unsure", "not_received"],
+      options: ["document_added", "document_missing"],
       reason: "Existing evidence was checked first. Upload the missing document if you have it.",
       resume_workflow: "documents",
     });
@@ -774,10 +801,16 @@ async function classifyReply(user: ViewerUser, current: CaseRow, body: string) {
   await event(user.id, current.id, "Acknowledgement received", "Monitoring continues until the next appropriate deadline.", "Monitoring Agent");
 }
 
-export async function advanceCase(user: ViewerUser, caseId: string) {
+export async function advanceCase(user: ViewerUser, caseId: string, options?: { automatic?: boolean }) {
   const current = await getCase(user.id, caseId);
   if (!current) throw new Error("Case not found.");
   if (Number(current.paused) === 1 || current.status === "paused") throw new Error("This claim is paused.");
+  if (options?.automatic && current.status !== "awaiting_response") return;
+  const openFollowUp = await sql<{ id: string }>(
+    "select id from human_requests where case_id = $1 and user_id = $2 and status = 'open' and resume_workflow = 'followup'",
+    [caseId, user.id],
+  );
+  if (openFollowUp[0]) return;
   const due = await sql<{ id: string; action: string }>(
     "select id, action from action_queue where case_id = $1 and user_id = $2 and status = 'scheduled'",
     [caseId, user.id],
@@ -852,13 +885,294 @@ export function outboundKey(caseId: string, version: number, level: number) {
   return `${caseId}:send:${version}:${level}`;
 }
 
+export async function clockNow(userId: string) {
+  const rows = await sql<{ demo_now: string | null }>("select demo_now from users where id = $1", [userId]);
+  return rows[0]?.demo_now || nowIso();
+}
+
 export async function processDueActions(user: ViewerUser, caseId: string) {
   const due = await sql<{ id: string }>(
     "select id from action_queue where case_id = $1 and user_id = $2 and status = 'scheduled' and run_at <= $3",
-    [caseId, user.id, nowIso()],
+    [caseId, user.id, await clockNow(user.id)],
   );
   if (due.length === 0) return;
-  await advanceCase(user, caseId).catch(() => undefined);
+  await advanceCase(user, caseId, { automatic: true }).catch(() => undefined);
+}
+
+export async function processDueForUser(user: ViewerUser) {
+  const due = await sql<{ case_id: string }>(
+    "select distinct case_id from action_queue where user_id = $1 and status = 'scheduled' and run_at <= $2",
+    [user.id, await clockNow(user.id)],
+  );
+  for (const row of due) {
+    await advanceCase(user, row.case_id, { automatic: true }).catch(() => undefined);
+  }
+}
+
+export async function advanceDemoClock(user: ViewerUser, days = 3) {
+  const connection = await sql<{ provider: string; status: string }>(
+    "select provider, status from connections where user_id = $1 order by created_at desc limit 1",
+    [user.id],
+  );
+  if (connection[0]?.provider !== "demo" || connection[0]?.status !== "connected") {
+    throw new Error("The demonstration clock is available while the demonstration mailbox is connected.");
+  }
+  const current = await clockNow(user.id);
+  const next = new Date(new Date(current).getTime() + days * 24 * 60 * 60 * 1000).toISOString();
+  await sql("update users set demo_now = $1 where id = $2", [next, user.id]);
+  await processDueForUser(user);
+  await audit(user.id, "demo_clock", `Demonstration clock advanced to ${next}.`);
+  return next;
+}
+
+async function storeMessage(userId: string, message: MailMessage) {
+  const existing = await sql<{ id: string }>(
+    "select id from mailbox_messages where user_id = $1 and message_id = $2",
+    [userId, message.message_id],
+  );
+  if (existing[0]) return false;
+  await sql(
+    `insert into mailbox_messages (id, user_id, message_id, thread_id, folder, sender, recipient, subject, body, sent_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [
+      newId("mail"),
+      userId,
+      message.message_id,
+      message.thread_id,
+      message.folder,
+      message.sender,
+      message.recipient,
+      message.subject,
+      message.body,
+      message.sent_at,
+    ],
+  );
+  return true;
+}
+
+async function caseForMessage(userId: string, message: MailMessage) {
+  const reference = extractReference(`${message.subject} ${message.body}`);
+  if (reference) {
+    const rows = await sql<CaseRow>("select * from cases where user_id = $1 and transaction_id = $2", [userId, reference]);
+    if (rows[0]) return rows[0];
+  }
+  const cases = await sql<CaseRow>("select * from cases where user_id = $1", [userId]);
+  return cases.find((item) => `${message.subject} ${message.body}`.includes(item.transaction_id)) ?? null;
+}
+
+async function hasOpenRequest(caseId: string, userId: string, requestType: string) {
+  const rows = await sql<{ id: string }>(
+    "select id from human_requests where case_id = $1 and user_id = $2 and status = 'open' and request_type = $3",
+    [caseId, userId, requestType],
+  );
+  return rows.length > 0;
+}
+
+async function recordPlanUpdate(userId: string, caseId: string, level: number, objective: string, reason: string) {
+  const steps = [
+    { day: "Now", action: reason },
+    { day: "Next", action: "Ask the consumer to confirm receipt before any amount is recorded as recovered." },
+    { day: "Later", action: "Prepare a grievance dossier only after approval. Nothing is filed automatically." },
+  ];
+  const versionRows = await sql<{ n: string }>("select count(*)::text as n from recovery_plans where case_id = $1", [caseId]);
+  const version = Number(versionRows[0]?.n ?? 0) + 1;
+  await sql(
+    "insert into recovery_plans (id, case_id, user_id, version, objective, escalation_level, steps, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8)",
+    [newId("plan"), caseId, userId, version, objective, level, JSON.stringify(steps), nowIso()],
+  );
+  await event(userId, caseId, "Recovery plan updated", reason, "Strategy Agent");
+}
+
+async function recordIncomingCommunication(userId: string, current: CaseRow, message: MailMessage) {
+  const key = `incoming:${message.message_id}`;
+  const existing = await sql<{ id: string }>("select id from communications where user_id = $1 and idempotency_key = $2", [userId, key]);
+  if (existing[0]) return;
+  await sql(
+    `insert into communications (id, case_id, user_id, direction, channel, recipient, subject, body, thread_ref, idempotency_key, status, created_at)
+     values ($1,$2,$3,'inbound','email',$4,$5,$6,$7,$8,'received',$9)`,
+    [newId("com"), current.id, userId, message.sender, message.subject, message.body, current.transaction_id, key, nowIso()],
+  );
+}
+
+async function applyIncomingMessage(user: ViewerUser, message: MailMessage) {
+  const text = `${message.subject} ${message.body}`;
+  const kind = classifyIncoming(message.body);
+  if (kind === "injection" || containsInjection(text)) {
+    await audit(user.id, "prompt_injection_ignored", `Untrusted instruction in ${message.message_id} was treated as data and not followed.`);
+    const matched = await caseForMessage(user.id, message);
+    if (matched) {
+      await recordIncomingCommunication(user.id, matched, message);
+      await event(
+        user.id,
+        matched.id,
+        "Untrusted mail ignored",
+        "The message contained an instruction. It was stored as data and did not change the case or send anything.",
+        "Monitoring Agent",
+      );
+    }
+    return "ignored" as const;
+  }
+
+  const current = await caseForMessage(user.id, message);
+  if (!current) return "unmatched" as const;
+
+  for (const fact of extractFacts(message)) {
+    await saveFact(user.id, current.id, fact);
+  }
+  await recordIncomingCommunication(user.id, current, message);
+  await event(user.id, current.id, "New mail received", `${message.subject}. The message was added to this case.`, "Monitoring Agent");
+
+  if (["recovered", "already_resolved", "closed"].includes(current.status)) {
+    await event(user.id, current.id, "Later mail recorded", "This case stays closed. The new message did not reopen it.", "Monitoring Agent");
+    return "recorded" as const;
+  }
+  if (Number(current.paused) === 1 || current.status === "paused") {
+    await event(user.id, current.id, "Later mail held", "This claim is paused, so the new message was recorded and no outreach was started.", "Monitoring Agent");
+    return "recorded" as const;
+  }
+
+  if (kind === "approved" || kind === "processed") {
+    await sql("update action_queue set status = 'cancelled' where case_id = $1 and status = 'scheduled'", [current.id]);
+    const label =
+      kind === "approved"
+        ? "Confirm whether the approved refund arrived"
+        : "Confirm whether the processed refund arrived";
+    await sql(
+      `update cases set status = 'refund_initiated', next_action = 'VERIFY_RECOVERY', next_action_label = $1, updated_at = $2 where id = $3`,
+      [label, nowIso(), current.id],
+    );
+    await event(
+      user.id,
+      current.id,
+      kind === "approved" ? "Refund approved" : "Refund processed",
+      "The organisation reported a refund step. Recovery stays unverified until receipt is confirmed.",
+      "Monitoring Agent",
+    );
+    if (!(await hasOpenRequest(current.id, user.id, "confirmation"))) {
+      await createRequest(user.id, current.id, {
+        request_type: "confirmation",
+        question:
+          kind === "approved"
+            ? "The organisation says the refund was approved. Did it reach your account?"
+            : "The organisation says the refund was processed. Did it reach your account?",
+        options: ["not_received", "fully_received", "partially_received", "unsure"],
+        reason: "A merchant statement is not treated as proof that the money arrived.",
+        resume_workflow: "resolution_verification",
+      });
+    }
+    await recordPlanUpdate(
+      user.id,
+      current.id,
+      Number(current.escalation_level),
+      "Confirm receipt before recording recovery",
+      kind === "approved"
+        ? "A later message says the refund was approved. Scheduled follow-up was cancelled until receipt is confirmed."
+        : "A later message says the refund was processed. The amount stays unrecovered until receipt is confirmed.",
+    );
+    await runLog(user.id, current.id, "monitoring", { intent: kind, source: message.message_id, verified: false });
+    return "updated" as const;
+  }
+
+  if (kind === "rejected") {
+    const level = Number(current.escalation_level) + 1;
+    await sql(
+      "update cases set status = 'needs_input', eligibility = 'disputed', escalation_level = $1, next_action = 'REQUEST_APPROVAL', next_action_label = $2, updated_at = $3 where id = $4",
+      [level, "Decide whether to prepare a grievance dossier", nowIso(), current.id],
+    );
+    await sql("update action_queue set status = 'cancelled' where case_id = $1 and status = 'scheduled'", [current.id]);
+    await event(user.id, current.id, "Claim rejected", "The rejection is recorded. A grievance dossier can be prepared, and nothing will be filed without your approval.", "Monitoring Agent");
+    await requestEscalation(user, current.id);
+    await recordPlanUpdate(user.id, current.id, level, "Review the rejection", "A later message rejected the claim. Escalation waits for approval.");
+    return "updated" as const;
+  }
+
+  if (kind === "partial") {
+    if (!(await hasOpenRequest(current.id, user.id, "settlement"))) {
+      await createRequest(user.id, current.id, {
+        request_type: "settlement",
+        question: "Would you accept the merchant's partial refund offer?",
+        options: ["approve", "decline"],
+        reason: "A settlement needs your decision.",
+        resume_workflow: "settlement",
+      });
+    }
+    await sql("update cases set status = 'needs_input', updated_at = $1 where id = $2", [nowIso(), current.id]);
+    await event(user.id, current.id, "Partial refund offered", "The offer is waiting for your decision.", "Monitoring Agent");
+    await recordPlanUpdate(user.id, current.id, Number(current.escalation_level), "Wait for a settlement decision", "A partial offer needs your decision before the case continues.");
+    return "updated" as const;
+  }
+
+  if (kind === "documents") {
+    if (!(await hasOpenRequest(current.id, user.id, "missing_document"))) {
+      await createRequest(user.id, current.id, {
+        request_type: "missing_document",
+        question: "The organisation asked for another document. Can you upload it?",
+        options: ["document_added", "document_missing"],
+        reason: "Existing evidence was checked first. Upload the missing document if you have it.",
+        resume_workflow: "documents",
+      });
+    }
+    await sql("update cases set status = 'needs_input', next_action_label = $1, updated_at = $2 where id = $3", [
+      "Add the document the organisation requested",
+      nowIso(),
+      current.id,
+    ]);
+    await recordPlanUpdate(user.id, current.id, Number(current.escalation_level), "Collect the requested document", "The organisation asked for another document. Outreach waits for that evidence.");
+    return "updated" as const;
+  }
+
+  if (kind === "ack") {
+    await event(user.id, current.id, "Acknowledgement received", "Monitoring continues until the next appropriate deadline.", "Monitoring Agent");
+    return "updated" as const;
+  }
+
+  await recordPlanUpdate(user.id, current.id, Number(current.escalation_level), current.current_objective || "Recover the outstanding amount", "A later message was added to the case. The outstanding amount is unchanged until receipt is confirmed.");
+  return "updated" as const;
+}
+
+export async function checkNewMail(user: ViewerUser) {
+  await ensureDirectory();
+  const connections = await sql<{ provider: string; status: string; credentials: string | null }>(
+    "select provider, status, credentials from connections where user_id = $1 order by created_at desc limit 1",
+    [user.id],
+  );
+  const connection = connections[0];
+  if (!connection || connection.status !== "connected") {
+    throw new Error("Connect a mailbox before checking for new mail.");
+  }
+
+  const incoming: MailMessage[] = [];
+  if (connection.provider === "demo") {
+    incoming.push(...laterDemoMail());
+  } else if (connection.provider === "gmail") {
+    if (!connection.credentials) throw new Error("Gmail needs to be connected again.");
+    const parsed = JSON.parse(await decryptSecret(connection.credentials)) as { access_token: string };
+    incoming.push(...(await fetchGmailMailbox(parsed.access_token)));
+  }
+
+  let added = 0;
+  let updated = 0;
+  let ignored = 0;
+  const before = await sql<{ n: string }>("select count(*)::text as n from cases where user_id = $1", [user.id]);
+  for (const message of incoming) {
+    const stored = await storeMessage(user.id, message);
+    if (!stored) continue;
+    added += 1;
+    const result = await applyIncomingMessage(user, message);
+    if (result === "updated") updated += 1;
+    if (result === "ignored") ignored += 1;
+  }
+  await discover(user);
+  const after = await sql<{ n: string }>("select count(*)::text as n from cases where user_id = $1", [user.id]);
+  const created = Math.max(0, Number(after[0]?.n ?? 0) - Number(before[0]?.n ?? 0));
+  const summary =
+    added === 0
+      ? "No new mail since the last check."
+      : `${added} new message${added === 1 ? "" : "s"} checked. ${updated} case${updated === 1 ? "" : "s"} updated. ${created} new claim${created === 1 ? "" : "s"} found.${
+          ignored ? ` ${ignored} untrusted message${ignored === 1 ? "" : "s"} ignored.` : ""
+        }`;
+  await audit(user.id, "mail_check", summary);
+  return { added, updated, created, ignored, summary };
 }
 
 export async function setPaused(user: ViewerUser, caseId: string, paused: boolean) {
@@ -1004,7 +1318,7 @@ export async function deleteUserData(user: ViewerUser) {
   for (const table of tables) {
     await sql(`delete from ${table} where user_id = $1`, [user.id]);
   }
-  await sql("update users set outreach_stopped = 0, autonomy_mode = 'assisted' where id = $1", [user.id]);
+  await sql("update users set outreach_stopped = 0, autonomy_mode = 'assisted', demo_now = null where id = $1", [user.id]);
 }
 
 export async function answerFollowUpOrSettlement(user: ViewerUser, requestId: string, response: string) {
@@ -1043,12 +1357,50 @@ export async function answerFollowUpOrSettlement(user: ViewerUser, requestId: st
     if (response === "approve") {
       await sql("update human_requests set status = 'answered', response = 'approve' where id = $1", [requestId]);
       await event(user.id, request.case_id, "Settlement accepted", "You accepted the partial offer. Receipt still needs confirmation before recovery is recorded.", "Consumer");
-      await sql("update cases set status = 'refund_initiated', updated_at = $1 where id = $2", [nowIso(), request.case_id]);
+      await sql(
+        "update cases set status = 'refund_initiated', next_action = 'VERIFY_RECOVERY', next_action_label = $1, updated_at = $2 where id = $3",
+        ["Confirm whether the accepted refund arrived", nowIso(), request.case_id],
+      );
+      if (!(await hasOpenRequest(request.case_id, user.id, "confirmation"))) {
+        await createRequest(user.id, request.case_id, {
+          request_type: "confirmation",
+          question: "Did the accepted refund reach your account?",
+          options: ["not_received", "fully_received", "partially_received", "unsure"],
+          reason: "Accepting an offer is not treated as proof that the money arrived.",
+          resume_workflow: "resolution_verification",
+        });
+      }
     } else {
       await sql("update human_requests set status = 'answered', response = 'decline' where id = $1", [requestId]);
-      await event(user.id, request.case_id, "Settlement declined", "The partial offer was declined.", "Consumer");
+      await sql(
+        "update cases set status = 'awaiting_response', next_action = 'WAIT_FOR_RESPONSE', next_action_label = $1, updated_at = $2 where id = $3",
+        ["Waiting for the organisation", nowIso(), request.case_id],
+      );
+      await event(user.id, request.case_id, "Settlement declined", "The partial offer was declined. Recovery continues for the outstanding amount.", "Consumer");
     }
     return;
+  }
+  if (request.resume_workflow === "documents" || request.request_type === "missing_document") {
+    const current = await getCase(user.id, request.case_id);
+    if (response === "document_added") {
+      await sql("update human_requests set status = 'answered', response = $1 where id = $2", [response, requestId]);
+      const sent = await sql<{ id: string }>("select id from communications where case_id = $1 and direction = 'outbound' limit 1", [request.case_id]);
+      await sql(
+        "update cases set status = $1, next_action_label = $2, updated_at = $3 where id = $4",
+        [sent[0] ? "awaiting_response" : current?.status === "needs_input" ? "investigating" : (current?.status ?? "investigating"), sent[0] ? "Waiting for the organisation" : "Review the added document", nowIso(), request.case_id],
+      );
+      await event(user.id, request.case_id, "Document noted", "You said the requested document was added. It is reviewed as evidence you provided.", "Consumer");
+      return;
+    }
+    if (response === "document_missing") {
+      await sql("update human_requests set status = 'answered', response = $1 where id = $2", [response, requestId]);
+      await sql(
+        "update cases set status = 'needs_input', next_action_label = $1, updated_at = $2 where id = $3",
+        ["The requested document is still missing", nowIso(), request.case_id],
+      );
+      await event(user.id, request.case_id, "Document unavailable", "The requested document was not provided. The claim stays open and no amount was invented.", "Consumer");
+      return;
+    }
   }
   await answerRequest(user, requestId, response);
 }

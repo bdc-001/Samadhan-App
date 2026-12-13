@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Money } from "@/components/ui/money";
 import { StatusTag } from "@/components/ui/status";
+import { t } from "@/lib/copy";
 
 export type ClaimSummary = {
   id: string;
@@ -13,7 +14,7 @@ export type ClaimSummary = {
   next_action_label: string | null;
 };
 
-export function ClaimTable({ claims }: { claims: ClaimSummary[] }) {
+export function ClaimTable({ claims, language }: { claims: ClaimSummary[]; language?: string }) {
   return (
     <>
       <div className="sam-claim-cards">
@@ -36,14 +37,14 @@ export function ClaimTable({ claims }: { claims: ClaimSummary[] }) {
             <p className="type-body-md" style={{ margin: "8px 0" }}>
               {claim.issue}
             </p>
-            <StatusTag status={claim.status} />
+            <StatusTag status={claim.status} language={language} />
             {claim.next_action_label ? (
               <p className="type-caption" style={{ color: "var(--muted)", margin: "8px 0 0" }}>
                 {claim.next_action_label}
               </p>
             ) : null}
             <p className="type-label" style={{ margin: "12px 0 0", color: "var(--primary)" }}>
-              View case
+              {t(language, "viewCase")}
             </p>
           </Link>
         ))}
@@ -52,11 +53,11 @@ export function ClaimTable({ claims }: { claims: ClaimSummary[] }) {
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead>
           <tr style={{ background: "var(--surface-warm)", height: 40 }}>
-            {["Organisation", "Issue", "Status", "Amount", ""].map((heading) => (
+            {[t(language, "organisation"), t(language, "issue"), t(language, "status"), t(language, "amount"), ""].map((heading) => (
               <th
                 key={heading || "action"}
                 style={{
-                  textAlign: heading === "Amount" ? "right" : "left",
+                  textAlign: heading === t(language, "amount") ? "right" : "left",
                   padding: "12px 16px",
                   fontSize: 12,
                   fontWeight: 500,
@@ -80,7 +81,7 @@ export function ClaimTable({ claims }: { claims: ClaimSummary[] }) {
               </td>
               <td style={{ padding: "12px 16px", fontSize: 14 }}>{claim.issue}</td>
               <td style={{ padding: "12px 16px" }}>
-                <StatusTag status={claim.status} />
+                <StatusTag status={claim.status} language={language} />
                 {claim.next_action_label ? (
                   <div className="type-caption" style={{ color: "var(--muted)", marginTop: 4 }}>
                     {claim.next_action_label}
@@ -92,7 +93,7 @@ export function ClaimTable({ claims }: { claims: ClaimSummary[] }) {
               </td>
               <td style={{ padding: "12px 16px", textAlign: "right" }}>
                 <Link href={`/cases/${claim.id}`} style={{ fontSize: 14, fontWeight: 600, textDecoration: "none" }}>
-                  View case
+                  {t(language, "viewCase")}
                 </Link>
               </td>
             </tr>

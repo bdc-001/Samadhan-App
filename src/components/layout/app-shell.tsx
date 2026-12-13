@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { t } from "@/lib/copy";
 import {
   Activity,
   CircleUser,
@@ -16,33 +18,40 @@ import {
 import { SamadhanLogo } from "@/components/brand/logo";
 
 const primary = [
-  { href: "/overview", label: "Overview", icon: LayoutDashboard },
-  { href: "/discover", label: "Discover", icon: Compass },
-  { href: "/cases", label: "My cases", icon: ClipboardList },
-  { href: "/actions", label: "Action centre", icon: Inbox },
-  { href: "/assistant", label: "AI representative", icon: MessageSquare },
-  { href: "/connections", label: "Connections", icon: Plug },
-  { href: "/activity", label: "Activity", icon: Activity },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
+  { href: "/overview", label: "overview", icon: LayoutDashboard },
+  { href: "/discover", label: "discover", icon: Compass },
+  { href: "/cases", label: "cases", icon: ClipboardList },
+  { href: "/actions", label: "actions", icon: Inbox },
+  { href: "/assistant", label: "assistant", icon: MessageSquare },
+  { href: "/connections", label: "connections", icon: Plug },
+  { href: "/activity", label: "activity", icon: Activity },
+  { href: "/settings", label: "settings", icon: Settings },
+] as const;
 
 const mobile = [
-  { href: "/overview", label: "Overview", icon: LayoutDashboard },
-  { href: "/cases", label: "Claims", icon: ClipboardList },
-  { href: "/actions", label: "Actions", icon: Inbox },
-  { href: "/settings", label: "Profile", icon: CircleUser },
-];
+  { href: "/overview", label: "overview", icon: LayoutDashboard },
+  { href: "/cases", label: "claims", icon: ClipboardList },
+  { href: "/actions", label: "actionShort", icon: Inbox },
+  { href: "/settings", label: "profile", icon: CircleUser },
+] as const;
 
 export function AppShell({
   children,
   actionCount = 0,
   hindi = false,
+  language,
 }: {
   children: React.ReactNode;
   actionCount?: number;
   hindi?: boolean;
+  language?: string;
 }) {
   const pathname = usePathname();
+  const lang = language ?? (hindi ? "hi" : "en");
+  const useHindi = lang === "hi";
+  useEffect(() => {
+    document.documentElement.lang = useHindi ? "hi" : "en";
+  }, [useHindi]);
   return (
     <div style={{ minHeight: "100vh", display: "flex", background: "var(--canvas)" }}>
       <aside
@@ -59,7 +68,7 @@ export function AppShell({
         }}
       >
         <Link href="/overview" style={{ textDecoration: "none", display: "block", marginBottom: 24 }}>
-          <SamadhanLogo size={32} hindi={hindi} withWordmark />
+          <SamadhanLogo size={32} hindi={useHindi} withWordmark />
         </Link>
         <nav aria-label="Primary" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           {primary.map((item) => {
@@ -85,7 +94,7 @@ export function AppShell({
                 }}
               >
                 <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
-                <span>{item.label}</span>
+                <span className={useHindi ? "font-hindi" : undefined}>{t(lang, item.label)}</span>
                 {item.href === "/actions" && actionCount > 0 ? (
                   <span
                     style={{
@@ -110,8 +119,8 @@ export function AppShell({
             );
           })}
         </nav>
-        <p className="type-caption" style={{ color: "var(--muted)", marginTop: 24 }}>
-          Independent consumer assistance. Not a government service.
+        <p className={`type-caption${useHindi ? " font-hindi" : ""}`} style={{ color: "var(--muted)", marginTop: 24 }}>
+          {t(lang, "independent")}
         </p>
       </aside>
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
@@ -128,8 +137,8 @@ export function AppShell({
             zIndex: 20,
           }}
         >
-          <p className="type-body-md" style={{ margin: 0, color: "var(--muted)" }}>
-            Your money. Your rights. Our responsibility.
+          <p className={`type-body-md${useHindi ? " font-hindi" : ""}`} style={{ margin: 0, color: "var(--muted)" }}>
+            {t(lang, "tagline")}
           </p>
         </header>
         <main className="sam-page" style={{ flex: 1, paddingBottom: 96 }}>
@@ -174,7 +183,7 @@ export function AppShell({
               }}
             >
               <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
-              {item.label}
+              <span className={useHindi ? "font-hindi" : undefined}>{t(lang, item.label)}</span>
             </Link>
           );
         })}

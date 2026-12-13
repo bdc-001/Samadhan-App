@@ -30,8 +30,25 @@ const tones: Record<string, { bg: string; fg: string }> = {
   already_resolved: { bg: "var(--success-soft)", fg: "var(--success)" },
 };
 
-export function StatusTag({ status }: { status: string }) {
+const hindiLabels: Record<string, string> = {
+  discovered: "मिला",
+  investigating: "जाँच जारी",
+  needs_input: "आपकी जानकारी चाहिए",
+  ready_for_approval: "स्वीकृति के लिए तैयार",
+  recovery_in_progress: "वसूली जारी",
+  awaiting_response: "उत्तर की प्रतीक्षा",
+  escalated: "आगे बढ़ाया गया",
+  refund_initiated: "रिफंड शुरू",
+  recovered: "प्राप्त",
+  unsuccessful: "असफल",
+  paused: "रोका गया",
+  closed: "बंद",
+  already_resolved: "पहले से हल",
+};
+
+export function StatusTag({ status, language }: { status: string; language?: string }) {
   const tone = tones[status] ?? tones.investigating;
+  const label = language === "hi" ? (hindiLabels[status] ?? labels[status] ?? status) : (labels[status] ?? status);
   return (
     <span
       style={{
@@ -48,7 +65,7 @@ export function StatusTag({ status }: { status: string }) {
         whiteSpace: "nowrap",
       }}
     >
-      {labels[status] ?? status}
+      {label}
     </span>
   );
 }

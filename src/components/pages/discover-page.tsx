@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { TextInput } from "@/components/ui/field";
+import { t } from "@/lib/copy";
 
 export function DiscoverPage() {
   const { state, loading, setState } = useAppState();
@@ -16,6 +17,7 @@ export function DiscoverPage() {
   const [filter, setFilter] = useState("all");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [checkError, setCheckError] = useState("");
 
   const claims = useMemo(() => {
     const list = state?.cases ?? [];
@@ -32,14 +34,17 @@ export function DiscoverPage() {
   if (loading || !state) return <div className="sam-page"><PageSkeleton label="Searching relevant emails" /></div>;
 
   return (
-    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"}>
+    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>
       <div className="sam-sections">
         <div>
           <h1 className="type-h1" style={{ margin: 0 }}>
-            Discover
+            {t(state.user.language, "discover")}
           </h1>
           <p className="type-body-md" style={{ color: "var(--muted)" }}>
-            Historical scan of the previous 12 months, plus claims found later.
+            {t(state.user.language, "discoverLead")}
+          </p>
+          <p className="type-body-md" style={{ color: "var(--muted)" }}>
+            {t(state.user.language, "mailLead")}
           </p>
         </div>
         {!state.connection ? (
@@ -67,23 +72,33 @@ export function DiscoverPage() {
             disabled={busy || !state.connection}
             onClick={async () => {
               setBusy(true);
-              setMessage("Searching relevant emails");
+              setCheckError("");
+              setMessage(t(state.user.language, "checkingMail"));
               try {
-                setState(await postJson("/api/discovery/run"));
-                setMessage("Discovery finished");
+                const next = await postJson("/api/discovery/run");
+                setState(next);
+                setMessage(next.mailCheck?.summary ?? "Discovery finished");
+              } catch (err) {
+                setMessage("");
+                setCheckError(err instanceof Error ? err.message : "Could not check for new mail.");
               } finally {
                 setBusy(false);
               }
             }}
           >
-            {busy ? "Searching relevant emails" : "Check for new mail"}
+            {busy ? t(state.user.language, "checkingMail") : t(state.user.language, "checkMail")}
           </Button>
         </div>
         {message ? <p className="type-caption">{message}</p> : null}
+        {checkError ? (
+          <Alert tone="danger" title="Could not check for new mail">
+            {checkError}
+          </Alert>
+        ) : null}
         {claims.length === 0 ? (
           <EmptyState title="No results found" description="Try a different search or filter." action={<Button type="button" variant="secondary" onClick={() => { setQuery(""); setFilter("all"); }}>Clear filters</Button>} />
         ) : (
-          <ClaimTable claims={claims} />
+          <ClaimTable claims={claims} language={state.user.language} />
         )}
       </div>
     </AppShell>

@@ -8,6 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { t } from "@/lib/copy";
 
 export function SettingsPage() {
   const { state, loading, setState } = useAppState();
@@ -20,14 +21,14 @@ export function SettingsPage() {
   }
 
   return (
-    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"}>
+    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>
       <div className="sam-sections">
         <h1 className="type-h1" style={{ margin: 0 }}>
-          Settings
+          {t(state.user.language, "settings")}
         </h1>
         <section className="sam-card sam-stack">
           <h2 className="type-h3" style={{ margin: 0 }}>
-            Autonomy
+            {t(state.user.language, "autonomy")}
           </h2>
           <p className="type-body-md" style={{ color: "var(--muted)" }}>
             Discovery finds claims and recommends actions. Assisted mode asks before each outbound message. Autonomous mode can send routine follow-ups inside an approved mandate.
@@ -46,8 +47,11 @@ export function SettingsPage() {
         </section>
         <section className="sam-card sam-stack">
           <h2 className="type-h3" style={{ margin: 0 }}>
-            Language
+            {t(state.user.language, "language")}
           </h2>
+          <p className="type-body-md" style={{ color: "var(--muted)", margin: 0 }}>
+            {t(state.user.language, "languageHelp")}
+          </p>
           <div style={{ display: "flex", gap: 8 }}>
             <Button type="button" variant={state.user.language === "en" ? "primary" : "secondary"} onClick={() => void save({ language: "en" })}>
               English
@@ -60,7 +64,7 @@ export function SettingsPage() {
         <section className="sam-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16 }}>
           <div>
             <h2 className="type-h3" style={{ margin: 0 }}>
-              Notifications
+              {t(state.user.language, "notifications")}
             </h2>
             <p className="type-body-md" style={{ color: "var(--muted)" }}>
               Keep case updates visible in the action centre.
@@ -70,21 +74,21 @@ export function SettingsPage() {
         </section>
         <section className="sam-card sam-stack">
           <h2 className="type-h3" style={{ margin: 0 }}>
-            Privacy
+            {t(state.user.language, "privacy")}
           </h2>
           <p className="type-body-md">
             Samadhan keeps the records needed for each case. Private mailbox data is not used for advertising or sold to third parties.
           </p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Button type="button" variant="secondary" onClick={() => void postJson("/api/outreach/stop").then(setState)}>
-              Stop all outreach
+              {t(state.user.language, "stopOutreach")}
             </Button>
             <Button type="button" variant="destructive" onClick={() => void postJson("/api/data/delete").then(setState)}>
-              Delete my case data
+              {t(state.user.language, "deleteData")}
             </Button>
           </div>
         </section>
-        {saved ? <Alert tone="success" title={saved} /> : null}
+        {saved ? <Alert tone="success" title={t(state.user.language, "settingsSaved")} /> : null}
         <p className="type-body-md">
           <Link href="/evaluation">Open evaluation</Link>
           {" · "}

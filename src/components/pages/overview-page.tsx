@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { SamadhanLogo } from "@/components/brand/logo";
+import { t } from "@/lib/copy";
+import { formatWhen } from "@/components/ui/money";
 
 export function OverviewPage() {
   const { state, error, loading, refresh, setState } = useAppState();
@@ -104,11 +106,11 @@ export function OverviewPage() {
   const openRequest = state.requests[0];
 
   return (
-    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"}>
+    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>
       <div className="sam-sections">
         <div>
           <h1 className="type-h1" style={{ margin: 0 }}>
-            Overview
+            {t(state.user.language, "overview")}
           </h1>
           <p className="type-body-md" style={{ color: "var(--muted)" }}>
             {state.connection.provider === "demo" ? "Demonstration mailbox connected" : "Monitoring connected Gmail"}
@@ -130,7 +132,46 @@ export function OverviewPage() {
           active={state.ledger.active}
           recoveredCount={state.ledger.recoveredCount}
           monitoring={state.connection.provider === "demo" ? "Demonstration mailbox" : "Monitoring connected Gmail"}
+          language={state.user.language}
         />
+        {state.connection.provider === "demo" ? (
+          <section className="sam-card sam-stack">
+            <h2 className="type-h3" style={{ margin: 0 }}>
+              {t(state.user.language, "demoClock")}
+            </h2>
+            <p className="type-body-md" style={{ margin: 0, color: "var(--muted)" }}>
+              {state.demoNow ? formatWhen(state.demoNow) : "Current time"}
+            </p>
+            <p className="type-body-md" style={{ margin: 0 }}>
+              {t(state.user.language, "clockLead")}
+            </p>
+            {actionError ? (
+              <Alert tone="danger" title="Could not advance the clock">
+                {actionError}
+              </Alert>
+            ) : null}
+            <div>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setActionError("");
+                  try {
+                    setState(await postJson("/api/demo/clock"));
+                  } catch (err) {
+                    setActionError(err instanceof Error ? err.message : "Could not advance the demonstration clock.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {busy ? t(state.user.language, "advancingClock") : t(state.user.language, "advanceClock")}
+              </Button>
+            </div>
+          </section>
+        ) : null}
         {openRequest ? (
           <HumanRequest
             request={openRequest}
@@ -152,13 +193,13 @@ export function OverviewPage() {
           <section>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <h2 className="type-h2" style={{ margin: 0 }}>
-                Your claims
+                {t(state.user.language, "yourClaims")}
               </h2>
               <Button type="button" variant="secondary" onClick={() => void refresh()}>
-                Refresh
+                {t(state.user.language, "refresh")}
               </Button>
             </div>
-            <ClaimTable claims={state.cases} />
+            <ClaimTable claims={state.cases} language={state.user.language} />
           </section>
         )}
       </div>

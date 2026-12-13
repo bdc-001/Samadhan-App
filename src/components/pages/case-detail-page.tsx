@@ -107,6 +107,7 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
   const current = detail.case;
   const request = detail.requests.find((item) => item.request_type !== "authorisation");
   const escalationRequest = detail.requests.find((item) => item.resume_workflow === "escalation");
+  const followUpRequest = detail.requests.find((item) => item.resume_workflow === "followup");
 
   return (
     <AppShell>
@@ -184,6 +185,25 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
               </Button>
             </div>
           </section>
+        ) : null}
+
+        {followUpRequest ? (
+          <HumanRequest
+            request={followUpRequest}
+            busy={busy}
+            onSubmit={async (value) => {
+              setBusy(true);
+              setError("");
+              try {
+                await postJson(`/api/requests/${followUpRequest.id}`, { response: value });
+                await load();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Could not save the response.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
         ) : null}
 
         {escalationRequest ? (

@@ -6,16 +6,19 @@ import { postJson, useAppState } from "@/components/app-data";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PageSkeleton } from "@/components/ui/skeleton";
+import { t } from "@/lib/copy";
 
 export function ConnectionsPage() {
   const { state, loading, setState } = useAppState();
   const [busy, setBusy] = useState(false);
+  const [mailMessage, setMailMessage] = useState("");
+  const [mailError, setMailError] = useState("");
   if (loading || !state) return <div className="sam-page"><PageSkeleton label="Loading connections" /></div>;
   return (
-    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"}>
+    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>
       <div className="sam-sections">
         <h1 className="type-h1" style={{ margin: 0 }}>
-          Connections
+          {t(state.user.language, "connections")}
         </h1>
         <section className="sam-card">
           <h2 className="type-h3" style={{ marginTop: 0 }}>
@@ -66,6 +69,44 @@ export function ConnectionsPage() {
             </p>
           ) : null}
         </section>
+        {state.connection?.provider === "demo" ? (
+          <section className="sam-card sam-stack">
+            <h2 className="type-h3" style={{ margin: 0 }}>
+              {t(state.user.language, "laterMail")}
+            </h2>
+            <p className="type-body-md" style={{ margin: 0 }}>
+              {t(state.user.language, "laterMailLead")}
+            </p>
+            {mailError ? (
+              <Alert tone="danger" title="Could not deliver later mail">
+                {mailError}
+              </Alert>
+            ) : null}
+            {mailMessage ? <Alert tone="info" title={mailMessage} /> : null}
+            <div>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setMailError("");
+                  try {
+                    const next = await postJson("/api/discovery/run");
+                    setState(next);
+                    setMailMessage(next.mailCheck?.summary ?? "Later mail checked.");
+                  } catch (err) {
+                    setMailError(err instanceof Error ? err.message : "Could not deliver later mail.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {busy ? t(state.user.language, "checkingMail") : t(state.user.language, "deliverLater")}
+              </Button>
+            </div>
+          </section>
+        ) : null}
       </div>
     </AppShell>
   );

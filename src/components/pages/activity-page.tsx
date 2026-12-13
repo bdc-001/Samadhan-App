@@ -5,15 +5,16 @@ import { useAppState } from "@/components/app-data";
 import { formatWhen } from "@/components/ui/money";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
+import { t } from "@/lib/copy";
 
 export function ActivityPage() {
   const { state, loading } = useAppState();
   if (loading || !state) return <div className="sam-page"><PageSkeleton label="Loading activity" /></div>;
   return (
-    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"}>
+    <AppShell actionCount={state.ledger.needsInput} hindi={state.user.language === "hi"} language={state.user.language}>
       <div className="sam-sections">
         <h1 className="type-h1" style={{ margin: 0 }}>
-          Activity
+          {t(state.user.language, "activity")}
         </h1>
         {state.events.length === 0 ? (
           <EmptyState title="No activity yet" description="Agent actions will appear here as cases move forward." />

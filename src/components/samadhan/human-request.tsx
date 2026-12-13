@@ -23,6 +23,8 @@ const optionLabels: Record<string, string> = {
   unsure: "I'm not sure",
   approve: "Approve this action",
   decline: "Do not approve",
+  document_added: "I have added the document",
+  document_missing: "I do not have this document",
 };
 
 export function HumanRequest({
