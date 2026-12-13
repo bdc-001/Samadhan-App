@@ -8,6 +8,7 @@ import {
   type ExtractedFact,
 } from "@/server/extract";
 import { containsInjection, demoMailbox, searchMailbox, seedQueries, type MailMessage } from "@/server/mailbox";
+import { buildDossierText } from "@/server/dossier";
 import { canPerform } from "@/server/permissions";
 import type { ViewerUser } from "@/server/viewer";
 
@@ -736,12 +737,15 @@ async function classifyReply(user: ViewerUser, current: CaseRow, body: string) {
     return;
   }
   if (/rejected/i.test(body)) {
-    await sql("update cases set status = 'investigating', eligibility = 'disputed', next_action_label = $1, updated_at = $2 where id = $3", [
-      "Review the rejection and decide the next step",
-      nowIso(),
-      current.id,
-    ]);
-    await event(user.id, current.id, "Claim rejected", "The rejection rationale will be reviewed before any further outreach.", "Monitoring Agent");
+    const level = Number(current.escalation_level) + 1;
+    await sql(
+      "update cases set status = 'needs_input', eligibility = 'disputed', escalation_level = $1, next_action = 'REQUEST_APPROVAL', next_action_label = $2, updated_at = $3 where id = $4",
+      [level, "Decide whether to prepare a grievance dossier", nowIso(), current.id],
+    );
+    await sql("update action_queue set status = 'cancelled' where case_id = $1 and status = 'scheduled'", [current.id]);
+    await event(user.id, current.id, "Claim rejected", "The rejection is recorded. A grievance dossier can be prepared, and nothing will be filed without your approval.", "Monitoring Agent");
+    await requestEscalation(user, current.id);
+    await runLog(user.id, current.id, "monitoring", { intent: "rejected", escalation_level: level });
     return;
   }
   if (/partial refund/i.test(body)) {
@@ -895,8 +899,93 @@ export async function addUpload(user: ViewerUser, caseId: string, filename: stri
   await event(user.id, caseId, "Document added", `${filename} was attached as evidence.`, "Consumer");
 }
 
+export async function requestEscalation(user: ViewerUser, caseId: string) {
+  const current = await getCase(user.id, caseId);
+  if (!current) throw new Error("Case not found.");
+  if (["recovered", "already_resolved", "closed"].includes(current.status)) {
+    throw new Error("This case is already closed.");
+  }
+  const open = await sql<{ id: string }>(
+    "select id from human_requests where case_id = $1 and user_id = $2 and status = 'open' and resume_workflow = 'escalation'",
+    [caseId, user.id],
+  );
+  if (open[0]) return open[0].id;
+  await createRequest(user.id, caseId, {
+    request_type: "authorisation",
+    question: `May Samadhan prepare a grievance dossier for ${current.organisation}? It will not be submitted anywhere.`,
+    options: ["approve", "decline"],
+    reason: "A formal escalation is prepared only after you approve it, and it is not filed with a portal.",
+    resume_workflow: "escalation",
+  });
+  await event(user.id, caseId, "Escalation ready for approval", "The dossier can be prepared. Nothing has been submitted.", "Strategy Agent");
+  return caseId;
+}
+
+export async function approveEscalation(user: ViewerUser, caseId: string, requestId?: string) {
+  const current = await getCase(user.id, caseId);
+  if (!current) throw new Error("Case not found.");
+  const decision = canPerform({
+    action: "PREPARE_ESCALATION",
+    autonomyMode: user.autonomy_mode,
+    outreachStopped: Number(user.outreach_stopped) === 1,
+    paused: Number(current.paused) === 1,
+    mandateActive: await mandateActive(user.id, caseId),
+    approvedThisAction: true,
+  });
+  if (!decision.allowed) throw new Error(decision.reason);
+  const orgs = await sql<{ primary_channel: string; secondary_channel: string; external_channel: string }>(
+    "select primary_channel, secondary_channel, external_channel from organisations where id = $1",
+    [current.organisation_id],
+  );
+  const facts = await sql<{ field: string; value: string; source_message_id: string }>(
+    "select field, value, source_message_id from evidence where case_id = $1 and user_id = $2 order by created_at asc",
+    [caseId, user.id],
+  );
+  const amount = Number(current.potential_recovery) || Number(current.original_amount);
+  const org = orgs[0];
+  const body = buildDossierText({
+    caseRef: current.case_ref,
+    organisation: current.organisation,
+    transactionId: current.transaction_id,
+    issue: current.issue,
+    amount,
+    primaryChannel: org?.primary_channel ?? "Customer support channel recorded from correspondence",
+    secondaryChannel: org?.secondary_channel ?? "Grievance officer",
+    externalChannel: org?.external_channel ?? "Applicable consumer grievance channel",
+    facts,
+  });
+  const versions = await sql<{ n: string }>("select count(*)::text as n from escalation_dossiers where case_id = $1", [caseId]);
+  const version = Number(versions[0]?.n ?? 0) + 1;
+  await sql(
+    `insert into escalation_dossiers (id, case_id, user_id, version, status, channel, summary, body, created_at)
+     values ($1,$2,$3,$4,'prepared','external_grievance',$5,$6,$7)`,
+    [newId("dos"), caseId, user.id, version, `${current.organisation} · ${current.transaction_id} · ₹${amount}`, body, nowIso()],
+  );
+  if (requestId) {
+    await sql("update human_requests set status = 'answered', response = 'approve' where id = $1 and user_id = $2", [requestId, user.id]);
+  } else {
+    await sql(
+      "update human_requests set status = 'answered', response = 'approve' where case_id = $1 and user_id = $2 and resume_workflow = 'escalation' and status = 'open'",
+      [caseId, user.id],
+    );
+  }
+  await sql(
+    `update cases set status = 'escalated', next_action = 'PREPARE_ESCALATION', next_action_label = 'Dossier is ready. Nothing has been filed.', updated_at = $1 where id = $2`,
+    [nowIso(), caseId],
+  );
+  await event(
+    user.id,
+    caseId,
+    "Grievance dossier prepared",
+    "You approved the dossier. It is stored on this case and has not been submitted to any portal or organisation.",
+    "Strategy Agent",
+  );
+  await audit(user.id, "escalation_prepared", `${current.case_ref} dossier v${version} prepared, not submitted`);
+}
+
 export async function deleteUserData(user: ViewerUser) {
   const tables = [
+    "escalation_dossiers",
     "recoveries",
     "permissions",
     "human_requests",
@@ -942,6 +1031,14 @@ export async function answerFollowUpOrSettlement(user: ViewerUser, requestId: st
     }
     return;
   }
+  if (request.resume_workflow === "escalation") {
+    if (response === "approve") await approveEscalation(user, request.case_id, request.id);
+    else {
+      await sql("update human_requests set status = 'answered', response = 'decline' where id = $1", [requestId]);
+      await event(user.id, request.case_id, "Escalation declined", "The grievance dossier was not prepared.", "Consumer");
+    }
+    return;
+  }
   if (request.request_type === "settlement") {
     if (response === "approve") {
       await sql("update human_requests set status = 'answered', response = 'approve' where id = $1", [requestId]);
@@ -966,6 +1063,7 @@ function caseStatusPhrase(status: string) {
     already_resolved: "was already resolved",
     paused: "is paused",
     investigating: "is being investigated",
+    escalated: "has a grievance dossier ready, and nothing has been filed",
   };
   return phrases[status] ?? `is ${status.replaceAll("_", " ")}`;
 }
@@ -996,17 +1094,14 @@ export async function assistantReply(user: ViewerUser, message: string) {
     return { reply: open.map((item) => item.question).join("\n"), cases: [] };
   }
   if (/escalat/.test(text)) {
-    const named = cases.find((item) => text.includes(item.organisation.toLowerCase())) ?? cases.find((item) => item.status === "awaiting_response");
+    const named = cases.find((item) => text.includes(item.organisation.toLowerCase())) ?? cases.find((item) => ["awaiting_response", "investigating", "needs_input"].includes(item.status));
     if (!named) return { reply: "There is no active case ready for escalation.", cases: [] };
-    await createRequest(user.id, named.id, {
-      request_type: "authorisation",
-      question: `May Samadhan prepare an external grievance for ${named.organisation}? Formal submission still needs your approval.`,
-      options: ["approve", "decline"],
-      reason: "External escalation needs explicit approval and is prepared, not submitted, in this prototype.",
-      resume_workflow: "escalation",
-    });
-    await event(user.id, named.id, "Escalation prepared", "A formal dossier can be prepared. Nothing has been submitted.", "Strategy Agent");
-    return { reply: `I prepared an escalation request for ${named.organisation}. It will not be submitted without your approval.`, cases: [named.case_ref] };
+    try {
+      await requestEscalation(user, named.id);
+    } catch (error) {
+      return { reply: error instanceof Error ? error.message : "This case cannot be escalated.", cases: [named.case_ref] };
+    }
+    return { reply: `I can prepare a grievance dossier for ${named.organisation} after you approve it. Nothing will be submitted.`, cases: [named.case_ref] };
   }
   if (/follow up|owe/.test(text)) {
     const waiting = cases.filter((item) => item.status === "awaiting_response");

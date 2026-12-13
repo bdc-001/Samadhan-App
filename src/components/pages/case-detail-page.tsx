@@ -47,7 +47,9 @@ type Detail = {
     amount?: number;
     case_ref?: string;
     request_type: string;
+    resume_workflow: string;
   }[];
+  dossier: { id: string; version: number; summary: string; body: string; created_at: string } | null;
 };
 
 export function CaseDetailPage({ caseId }: { caseId: string }) {
@@ -103,7 +105,8 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
   }
 
   const current = detail.case;
-  const request = detail.requests[0];
+  const request = detail.requests.find((item) => item.request_type !== "authorisation");
+  const escalationRequest = detail.requests.find((item) => item.resume_workflow === "escalation");
 
   return (
     <AppShell>
@@ -183,6 +186,53 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
           </section>
         ) : null}
 
+        {escalationRequest ? (
+          <HumanRequest
+            request={escalationRequest}
+            busy={busy}
+            onSubmit={async (value) => {
+              setBusy(true);
+              setError("");
+              try {
+                await postJson(`/api/requests/${escalationRequest.id}`, { response: value });
+                await load();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Could not save the response.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        ) : null}
+
+        {detail.dossier ? (
+          <section className="sam-card">
+            <p className="type-overline" style={{ margin: 0, color: "var(--tertiary)" }}>
+              Grievance dossier
+            </p>
+            <h2 className="type-h3" style={{ marginTop: 8 }}>
+              Prepared, not filed
+            </h2>
+            <p className="type-body-md">{detail.dossier.summary}</p>
+            <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: 14, lineHeight: "22px" }}>{detail.dossier.body}</pre>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                const blob = new Blob([detail.dossier?.body ?? ""], { type: "text/plain" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `${current.case_ref}-dossier.txt`;
+                link.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              Download dossier
+            </Button>
+          </section>
+        ) : null}
+
         {detail.plan ? <RecoveryPlan objective={detail.plan.objective} level={detail.plan.escalation_level} steps={detail.plan.steps} /> : null}
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -247,10 +297,18 @@ export function CaseDetailPage({ caseId }: { caseId: string }) {
               <Button type="button" variant="secondary" onClick={() => void postJson(`/api/cases/${caseId}/simulate`, { kind: "approved" }).then((payload) => setDetail(payload as Detail))}>
                 Simulate merchant approval
               </Button>
+              <Button type="button" variant="secondary" onClick={() => void postJson(`/api/cases/${caseId}/simulate`, { kind: "rejected" }).then((payload) => setDetail(payload as Detail))}>
+                Record a rejection
+              </Button>
               <Button type="button" variant="secondary" onClick={() => void postJson(`/api/cases/${caseId}/advance`).then((payload) => setDetail(payload as Detail))}>
                 Advance scheduled action
               </Button>
             </>
+          ) : null}
+          {!detail.dossier && !escalationRequest ? (
+            <Button type="button" variant="secondary" onClick={() => void postJson(`/api/cases/${caseId}/escalate`).then((payload) => setDetail(payload as Detail))}>
+              Prepare grievance dossier
+            </Button>
           ) : null}
         </div>
         ) : null}

@@ -101,12 +101,17 @@ export async function loadCase(user: ViewerUser, caseId: string) {
   const plan = plans[0]
     ? { ...plans[0], steps: JSON.parse(String(plans[0].steps ?? "[]")) as { day: string; action: string }[] }
     : null;
+  const dossiers = await sql<Record<string, unknown>>(
+    "select id, version, status, channel, summary, body, created_at from escalation_dossiers where case_id = $1 and user_id = $2 order by version desc limit 1",
+    [caseId, user.id],
+  );
   return {
     case: normalizeCase(rows[0]),
     evidence,
     events,
     communications,
     plan,
+    dossier: dossiers[0] ?? null,
     requests: requests.map((item) => ({
       ...item,
       options: JSON.parse(String(item.options ?? "[]")) as string[],

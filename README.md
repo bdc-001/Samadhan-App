@@ -14,6 +14,7 @@ Samadhan is not a government service.
 4. Approve the recovery plan. Outreach is recorded for a controlled demonstration recipient and is not sent to a real merchant.
 5. Simulate a merchant approval, then confirm whether the refund arrived.
 6. Check Overview again. Recovered money is counted only after receipt is confirmed.
+7. If the organisation rejects the claim, approve a grievance dossier. Samadhan prepares it and does not file it with any portal.
 
 Other pages cover cases, the action centre, the assistant, connections, activity, settings, evaluation, and the design system.
 
